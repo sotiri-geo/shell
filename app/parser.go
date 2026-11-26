@@ -6,9 +6,11 @@ import (
 )
 
 var (
-	ErrUnclosedSingleQuote = errors.New("closing single quote not found")
-	ErrUnclosedDoubleQuote = errors.New("closing double quote not found")
-	ErrEndingInBackslash   = errors.New("character must follow an escaped backslash")
+	ErrUnclosedSingleQuote     = errors.New("closing single quote not found")
+	ErrUnclosedDoubleQuote     = errors.New("closing double quote not found")
+	ErrEndingInBacksreturnlash = errors.New("character must follow an escaped backslash")
+	ErrEndingInBackslash       = errors.New("last character cannot end in backslash")
+	ErrEndOfInputArg           = errors.New("at end of input arg")
 )
 
 const (
@@ -17,6 +19,57 @@ const (
 	WhiteSpace  = ' '
 	Backslash   = '\\'
 )
+
+type argParser struct {
+	input string
+	pos   int
+	buff  strings.Builder
+	args  []string
+}
+
+func (p *argParser) eof() bool {
+	return p.pos >= len(p.input)
+}
+
+func (p *argParser) peek() (byte, bool) {
+	if p.eof() {
+		return 0, false
+	}
+	return p.input[p.pos], true
+}
+
+func (p *argParser) advance() error {
+	if p.eof() {
+		return ErrEndOfInputArg
+	}
+	p.pos++
+	return nil
+}
+
+// readSingleQuoted iterates the cursor until closing quote or EOF, writing each byte
+// to the buffer
+func (p *argParser) readSingleQuoted() error {
+	if char, found := p.peek(); found && char == SingleQuote {
+		p.advance()
+	}
+
+	var last byte
+	// Continue to flush each byte to buffer until closing quote or EOF
+	for char, found := p.peek(); found && char != SingleQuote; p.advance() {
+		p.buff.WriteByte(char)
+		last = char
+	}
+
+	// Valid single quote construction will need to close on single quote
+	if last != SingleQuote {
+		return ErrUnclosedSingleQuote
+	}
+	return nil
+}
+
+func (p *argParser) readDoubleQuoted() error {
+	return nil
+}
 
 // parseArgs preserves text inside single quotes and separates arguments at unquoted spaces.
 func parseArgs(args string) ([]string, error) {
