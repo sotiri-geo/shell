@@ -487,8 +487,38 @@ Notes:
 * Remove the `found backslash` debug print in `app/parser.go`. Running `echo first\ second` should print `first second` as the command output. The debug print writes directly to stdout and bypasses the writer used by the current `run()` tests.
 
 
+## Context - For next time
 
-## TODO
+The next task that needs completing is "executing a quoted executable"
+
+Currently, executable names (first word in command), has been a simple string. But executable names can be quoted, just like args. This iuseful when an executable has spaces, quotes, or special characters in its name.
+
+Quoting the executable name lets you execute programs that would otherwise be difficult to reference.
+
+## Example
+
+```sh
+$ 'my program' argument1
+# Runs an executable named "my program"
+
+$ "exe with spaces" file.txt
+# Runs an executable named "exe with spaces"
+```
+
+## Contract
+
+* The parser must inperpret the quoted command as is. E.g. "my 'program'" is executed as my 'program'
+* Correctly sepearate the quoted command from its args
+* The shell must search path for the unquoted name
+
+## Other examples
+
+➜  codecrafters-shell-go git:(master) ✗ "echo" hello
+hello
+➜  codecrafters-shell-go git:(master) ✗ "echo " hello
+zsh: command not found: echo
+
+## Refactor - TODO
 
 Next steps:
 
