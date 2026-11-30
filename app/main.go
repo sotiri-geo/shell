@@ -78,8 +78,8 @@ func run(in io.Reader, out io.Writer) error {
 		}
 		shouldExit, execErr := execute(line, out)
 
-		if errors.Is(execErr, ErrUnclosedSingleQuote) {
-			if _, writeErr := fmt.Fprintf(out, "error: %s\n", ErrUnclosedSingleQuote.Error()); writeErr != nil {
+		if errors.Is(execErr, ErrUnclosedSingleQuote) || errors.Is(execErr, ErrUnclosedDoubleQuote) {
+			if _, writeErr := fmt.Fprintf(out, "error: %v\n", execErr); writeErr != nil {
 				return writeErr
 			}
 			continue

@@ -149,7 +149,6 @@ func (p *argParser) parse() ([]string, error) {
 	for char, found := p.peek(); found; char, found = p.peek() {
 		switch char {
 		case Backslash:
-			fmt.Println("found backslash")
 			err = p.readEscape()
 		case SingleQuote:
 			err = p.readSingleQuoted()
@@ -169,7 +168,7 @@ func (p *argParser) parse() ([]string, error) {
 		p.buff.Reset()
 	}
 	if err != nil {
-		return nil, fmt.Errorf("parsing args: %w", err)
+		return nil, err
 	}
 
 	return p.args, nil

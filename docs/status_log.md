@@ -482,6 +482,9 @@ Notes:
 * Handle `ErrUnclosedDoubleQuote` gracefully in `run()` in `app/main.go` (matching `ErrUnclosedSingleQuote`) so unclosed double quotes print an error instead of exiting the REPL.
 * Run `go test ./...` to verify all tests pass after the refactor.
 * Fix the logic that escapes special characters within double quotes - this is not working correctly and is exiting on the case where \" inside double quotes
+* Keep the REPL running after an unclosed double quote. Add a `ContinuesAfterUnclosedDoubleQuote` case alongside `ContinuesAfterUnclosedSingleQuote` in `app/main_test.go`. Feed `echo "hello\"` followed by `echo still running` and check that `run()` prints `error: closing double quote not found`, then runs the second command. The escaped quote is literal, so this input still needs a closing quote. Verified that `echo "A \" inside double quotes"` prints the literal quote and continues when a closing quote is present.
+* Consolidate quote error handling in `run()`. Use a `switch` with `errors.Is` to match `ErrUnclosedSingleQuote` or `ErrUnclosedDoubleQuote` through the parser's `%w` wrapper. Print the matched error and continue from one shared block. Return other execution errors and any write error directly, and remove the debug print that logs the earlier read error. Rerun both quote recovery tests to verify the messages and the next command's output.
+* Remove the `found backslash` debug print in `app/parser.go`. Running `echo first\ second` should print `first second` as the command output. The debug print writes directly to stdout and bypasses the writer used by the current `run()` tests.
 
 
 
