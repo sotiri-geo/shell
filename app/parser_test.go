@@ -243,13 +243,12 @@ func assertParsedArgs(t *testing.T, input string, want []string) {
 
 	// WHEN invoking the parser with the input
 	got, err := parseArgs(input)
-
 	// THEN it returns the expected arguments without an error
 	if err != nil {
-		t.Fatalf("parseArgs(%q): %v", input, err)
+		t.Fatalf("parseArgs(%s): %v", input, err)
 	}
 	if !slices.Equal(got, want) {
-		t.Errorf("parseArgs(%q) = %q, want %q", input, got, want)
+		t.Errorf("parseArgs(%s) = %q, want %q", input, got, want)
 	}
 }
 
@@ -298,89 +297,27 @@ func TestParseArgsErrors(t *testing.T) {
 
 			// THEN it returns the expected error and nil arguments
 			if !errors.Is(err, tc.want) {
-				t.Errorf("parseArgs(%q) error = %v, want %v", tc.input, err, tc.want)
+				t.Errorf("parseArgs(%s) error = %v, want %v", tc.input, err, tc.want)
 			}
 			if got != nil {
-				t.Errorf("parseArgs(%q) args = %q, want nil", tc.input, got)
+				t.Errorf("parseArgs(%s) args = %q, want nil", tc.input, got)
 			}
 		})
 	}
 }
 
-func TestGetClosingIndex(t *testing.T) {
-	testCases := []struct {
-		name      string
-		start     int
-		sep       byte
-		input     string
-		want      int
-		wantFound bool
-	}{
-		{
-			name:      "FindsClosingSingleQuote",
-			start:     0,
-			sep:       '\'',
-			input:     "'hello'",
-			want:      6,
-			wantFound: true,
-		},
-		{
-			name:      "StopsAtFirstClosingQuote",
-			start:     0,
-			sep:       '\'',
-			input:     "'hello' 'world'",
-			want:      6,
-			wantFound: true,
-		},
-		{
-			name:      "FindsSpaceSeparator",
-			start:     0,
-			sep:       ' ',
-			input:     "hello world",
-			want:      5,
-			wantFound: true,
-		},
-		{
-			name:      "SearchesAfterStartIndex",
-			start:     5,
-			sep:       ' ',
-			input:     "this is amazing",
-			want:      7,
-			wantFound: true,
-		},
-		{
-			name:      "ReturnsEndOfInputWhenSeparatorIsMissing",
-			start:     0,
-			sep:       '\'',
-			input:     "'hello world",
-			want:      12,
-			wantFound: false,
-		},
-		{
-			name:      "StopsAtClosingQuoteBeforeSpace",
-			start:     0,
-			sep:       '\'',
-			input:     "'hello' world",
-			want:      6,
-			wantFound: true,
-		},
-		{
-			name:      "StopsAtClosingQuoteBeforeUnquotedText",
-			start:     0,
-			sep:       '\'',
-			input:     "'hello'world",
-			want:      6,
-			wantFound: true,
-		},
-	}
+func TestArgParser(t *testing.T) {
+	t.Run("parse", func(t *testing.T) {
+		ap := NewArgParser("'hello world'")
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, found := getClosingIndex(tc.start, tc.sep, tc.input)
-			if got != tc.want || found != tc.wantFound {
-				t.Errorf("getClosingIndex(%d, %q, %q) = (%d, %t), want (%d, %t)",
-					tc.start, tc.sep, tc.input, got, found, tc.want, tc.wantFound)
-			}
-		})
-	}
+		got, err := ap.parse()
+		if err != nil {
+			t.Fatalf("got error: %v", err)
+		}
+
+		want := []string{"hello world"}
+		if !slices.Equal(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
 }

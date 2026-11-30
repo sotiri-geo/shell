@@ -476,14 +476,18 @@ Notes:
 ## Completed
 * Refactor `parseArgs` internals into an unexported scanner struct (`argParser`) owning `input`, `pos`, `buf`, and `args`, keeping the `parseArgs(input string) ([]string, error)` signature unchanged.
 
-## TODO
-
-Next steps:
-
+## 30-11-26
 * Add small bounds-safe cursor primitives (`eof()`, `peek()`, `advance()`) and extract one helper method per segment (`readSingleQuoted`, `readDoubleQuoted`, `readEscape`, `skipSpaces`).
 * Simplify `readDoubleQuoted` by writing byte-by-byte to `strings.Builder` instead of tracking two indices (`end` and `i`) with slice flushing, and remove `getClosingIndex` (along with its white-box test `TestClosingIndex`) once superseded.
 * Handle `ErrUnclosedDoubleQuote` gracefully in `run()` in `app/main.go` (matching `ErrUnclosedSingleQuote`) so unclosed double quotes print an error instead of exiting the REPL.
 * Run `go test ./...` to verify all tests pass after the refactor.
-* Future prep (when tackling quoted executables): move away from `strings.Cut(line, " ")` in `execute()` so the parser tokenizes the entire input line (command + args).
+* Fix the logic that escapes special characters within double quotes - this is not working correctly and is exiting on the case where \" inside double quotes
 
+
+
+## TODO
+
+Next steps:
+
+* Future prep (when tackling quoted executables): move away from `strings.Cut(line, " ")` in `execute()` so the parser tokenizes the entire input line (command + args).
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -18,6 +19,8 @@ const (
 	DoubleQuote = '"'
 	WhiteSpace  = ' '
 	Backslash   = '\\'
+	DollarSign  = '$'
+	Backtick    = '`'
 )
 
 type argParser struct {
@@ -47,129 +50,137 @@ func (p *argParser) advance() error {
 }
 
 // readSingleQuoted iterates the cursor until closing quote or EOF, writing each byte
-// to the buffer
+// to the buffer.
 func (p *argParser) readSingleQuoted() error {
-	if char, found := p.peek(); found && char == SingleQuote {
+	if err := p.advance(); err != nil {
+		return fmt.Errorf("moving to next position when reading single quotes: %w", ErrUnclosedSingleQuote)
+	}
+	for char, found := p.peek(); found; char, found = p.peek() {
+		// Early exit when finding corresponding closing quote
+		if char == SingleQuote {
+			p.advance()
+			return nil
+		}
+		p.buff.WriteByte(char)
 		p.advance()
 	}
-
-	var last byte
-	// Continue to flush each byte to buffer until closing quote or EOF
-	for char, found := p.peek(); found && char != SingleQuote; p.advance() {
-		p.buff.WriteByte(char)
-		last = char
-	}
-
-	// Valid single quote construction will need to close on single quote
-	if last != SingleQuote {
-		return ErrUnclosedSingleQuote
-	}
-	return nil
+	// Move cursor
+	p.advance()
+	return ErrUnclosedSingleQuote
 }
 
 func (p *argParser) readDoubleQuoted() error {
+	canEscapeWithBackslash := map[byte]bool{
+		DollarSign:  true,
+		Backtick:    true,
+		DoubleQuote: true,
+		Backslash:   true,
+	}
+
+	if err := p.advance(); err != nil {
+		return fmt.Errorf("moving to next position when reading double quotes: %w", ErrUnclosedDoubleQuote)
+	}
+
+	for char, found := p.peek(); found; char, found = p.peek() {
+		// Early exit when finding corresponding closing quote
+		if char == DoubleQuote {
+			p.advance()
+			return nil
+		}
+		// Non backslash - write byte to buffer
+		if char != Backslash {
+			p.buff.WriteByte(char)
+			p.advance()
+			continue
+		}
+
+		// Only backslash char reaches this point, so we can
+		// inspect next element
+		p.advance()
+		nChar, found := p.peek()
+
+		// Unclosed quotes take priority over backslash last character error
+		if !found {
+			return ErrUnclosedDoubleQuote
+		}
+
+		// Ignore backslash and flush next char only
+		if canEscapeWithBackslash[nChar] {
+			p.buff.WriteByte(nChar)
+			p.advance()
+			continue
+		}
+		// flush backslash to buffer
+		p.buff.WriteByte(char)
+	}
+
+	// Move cursor
+	p.advance()
+	return ErrUnclosedDoubleQuote
+}
+
+func (p *argParser) readEscape() error {
+	p.advance()
+	if p.eof() {
+		return ErrEndingInBackslash
+	}
+	if char, found := p.peek(); found {
+		p.buff.WriteByte(char)
+	}
+	p.advance()
 	return nil
 }
 
-// parseArgs preserves text inside single quotes and separates arguments at unquoted spaces.
-func parseArgs(args string) ([]string, error) {
-	output := []string{}
-	var arg strings.Builder
-	end := 0
-	for end < len(args) {
-		switch args[end] {
-		case Backslash:
-			// We escape the next character and preseve its literal
-			// whilst igonring `\`
-			if end == len(args)-1 {
-				return nil, ErrEndingInBackslash
-			}
-			end++
-			arg.WriteByte(args[end])
-			end++
-		case SingleQuote:
-			closing, found := getClosingIndex(end, SingleQuote, args)
-			if !found {
-				return nil, ErrUnclosedSingleQuote
-			}
-
-			arg.WriteString(args[end+1 : closing])
-			end = closing + 1
-		case DoubleQuote:
-			end++
-			isClosed := false
-			i := end
-
-			for i < len(args) {
-				if args[i] == DoubleQuote {
-					isClosed = true
-					// write remaining to buffer
-					arg.WriteString(args[end:i])
-					i++
-					end = i // moves to next - "<next>
-					break
-				}
-				if args[i] == Backslash {
-					// Write up to backslash
-					arg.WriteString(args[end:i])
-
-					if i == len(args)-1 {
-						return nil, ErrUnclosedDoubleQuote
-					}
-					// Decide if we preserve backslash or escape
-					if args[i+1] == Backslash || args[i+1] == DoubleQuote {
-						i++
-					}
-					// write the escaped char to buffer
-					arg.WriteByte(args[i])
-					// move to the next character after escaped character
-					i++
-					end = i
-					continue
-				}
-				i++
-			}
-
-			if !isClosed {
-				return nil, ErrUnclosedDoubleQuote
-			}
-		case WhiteSpace:
-			// if there is existing arg - flush to output
-			if arg.Len() > 0 {
-				output = append(output, arg.String())
-				arg.Reset()
-				continue
-			}
-			// Traverse until exhausted non-whitespace characters
-			for end < len(args) {
-				if args[end] != WhiteSpace {
-					break
-				}
-				end++
-			}
-		default:
-			// Continue to grow buffer
-			arg.WriteByte(args[end])
-			end++
-
-		}
-	}
-	// Flush remaining arg
-	if arg.Len() > 0 {
-		output = append(output, arg.String())
+func (p *argParser) skipSpaces() {
+	// Flush arg to buffer
+	if p.buff.Len() > 0 {
+		p.args = append(p.args, p.buff.String())
+		p.buff.Reset()
 	}
 
-	return output, nil
+	// skip whitespaces
+	for char, found := p.peek(); found && char == WhiteSpace; char, found = p.peek() {
+		p.advance()
+	}
 }
 
-func getClosingIndex(start int, sep byte, args string) (end int, found bool) {
-	// We first inspect the next element in array
-	end = start + 1
-	for end < len(args) {
-		if args[end] == sep {
-			return end, true
+func (p *argParser) parse() ([]string, error) {
+	var err error
+	for char, found := p.peek(); found; char, found = p.peek() {
+		switch char {
+		case Backslash:
+			fmt.Println("found backslash")
+			err = p.readEscape()
+		case SingleQuote:
+			err = p.readSingleQuoted()
+		case DoubleQuote:
+			err = p.readDoubleQuoted()
+		case WhiteSpace:
+			p.skipSpaces()
+		default:
+			// ordinary chars
+			p.buff.WriteByte(char)
+			p.advance()
 		}
-		end++
 	}
-	return end, false
+
+	if p.buff.Len() > 0 {
+		p.args = append(p.args, p.buff.String())
+		p.buff.Reset()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("parsing args: %w", err)
+	}
+
+	return p.args, nil
+}
+
+func NewArgParser(args string) *argParser {
+	return &argParser{input: args}
+}
+
+func parseArgs(args string) ([]string, error) {
+	ap := NewArgParser(args)
+
+	return ap.parse()
 }
