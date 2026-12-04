@@ -120,3 +120,19 @@ func execute(line string, out io.Writer) (shouldExit bool, err error) {
 * Issue occurs when we want the same parsing behaviour for the command (i.e. presevered space within quotes etc)
 * Current setup would mean if we continued this way, our design would define similar behaviour in two places
 * Refactoring the parser to now tokenise the entire line and have it responsible for handling both the `cmd` and args means logic lives in one place and the boundary is clear
+
+
+## Naming: Parser vs Tokeniser vs Lexer
+
+Hit a sticking point with the way I was naming my methods. The main issue was that the original `argParser` evolved into accepting the entire line as input and producing a list of strings, i.e. Tokens. 
+
+```
+"echo hello world" -> argParser:: []string{"echo", "hello", "world"}
+
+```
+
+This is more associated to `tokenising`, which by defininiton takes inputs and splits it into pieces, in this case `tokens`. This is the stricter defininiton of it.
+
+**Lexer**
+
+The lexer extends the tokeniser definition and classifies the tokens like `SPACE`, `WORD`, `REDIRECT`, so we can think of this as a `{text, classification}.` In practice, most codebases use these terms interchangably, but for the purpose of accuracy, we refrain from doing that and keep their strict definitio In practice, most codebases use these terms interchangably, but for the purpose of accuracy, we refrain from doing that and keep their strict definition.

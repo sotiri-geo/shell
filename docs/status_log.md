@@ -530,3 +530,56 @@ zsh: command not found: echo
 ### Quoted command TDD
 
 
+
+### TODO - Follow-ups from review (04-12-26)
+
+Note: the bugs below were found by reading the code, not by running it. Write a failing test for each first to confirm it is real before fixing (same red/green flow as above).
+
+Suggested order: 1 and 2 (one commit each, tests are the safety net), then 3, 4, 5.
+
+**1. Renames**
+
+Names drift when responsibilities move. `argParser` was born to parse args, but `Parse()` now sends the whole line through it, command included.
+
+* `argParser` -> `tokenizer`, `parseArgs` -> `tokenize`, `NewArgParser` -> `newTokenizer`. Why: it splits the whole line into words, not just args. Lexing (string -> words, quoting rules) is a different job to parsing (words -> command + args), and the names should say which one it is.
+* `Parser` struct -> `parseLine(line) (Command, error)`. Why: it only holds `input` and has no state, so it is a function in disguise. `argParser` stays a struct because it genuinely has state (`pos`, `buff`, `args`).
+* `ExecutableRequest{Cmd, Args}` -> `Command{Name, Args}`, and `exr` -> `cmd`. Why: "Request" implies client/server, and `Cmd` actually holds the name.
+* `ErrNoArgsFound` -> `ErrEmptyCommand`. Why: it now means "tokenising gave zero words" i.e. a blank line, not "no args".
+* `skipSpaces()` -> split into `flushWord()` and `skipSpaces()`. Why: the name hides that it also appends the current word to `args`.
+* `buff` -> `word`. Why: says what it holds, not what it is.
+* Delete `ErrEndingInBacksreturnlash`. Why: typo, and the only reference I could see was its definition (grep to confirm).
+* Lower-case the exported names in package main (`NewParser`, `NewArgParser`, `Backtick`, ...). Why: nothing can import `main`, so the capital letter signals nothing.
+
+**2. Dead code and hidden invariants in the tokenizer**
+
+* Make `advance()` return nothing. Why: it returns an error that is ignored in about eight places, and the two places that check it are unreachable because `parse()` has already peeked the quote byte.
+* `parse()` should return on the first error, not overwrite `err` and check after the loop. Why: the current version only works because every error path happens to hit EOF. A new error path that doesn't would silently lose earlier errors.
+* Hoist the `canEscapeWithBackslash` map in `readDoubleQuoted` to package level. Why: it is rebuilt on every call.
+
+**3. Error taxonomy (highest value)**
+
+* Problem: `run()` lists the two unclosed-quote errors by name and returns on anything else, which exits the shell. By tracing, `''` (-> `ErrNoArgsFound`) and `echo hi\` (-> `ErrEndingInBackslash`) both exit it. Same class of bug as 08-11-26 ("returning errors stops execution/exits shell").
+* Failing test first: `run()` with `''` then `echo after`, and `echo hi\` then `echo after`. Expect "after" in the output.
+* Fix: add `ErrSyntax` as a parent and wrap with `fmt.Errorf("%w: %w", ErrSyntax, ErrUnclosedSingleQuote)` (Go 1.20+). `run()` then checks `errors.Is(err, ErrSyntax)`, prints, and continues. Only real failures (e.g. the writer failing) end the loop. Why: `run()` currently has to learn about every new error one by one.
+
+**4. Builtin registry**
+
+* One `map[string]builtin` with `type builtin func(args []string, out io.Writer) error`. `execute()` looks up in it and `type` checks membership. Why: this is the "Duplication exists" note from 24-10-26, and `handleType` has a comment saying its table "must be consistent" with `execute()`. A comment warning about that means two sources of truth.
+* A uniform signature also fixes `cd` with no args: `exr.Args[0]` panics when `Args` is empty. Failing test first: `execute("cd", out)`. Let `handleCd` validate its own args.
+* Gotcha: `handleType` references the map and the map references `handleType`, which is a compile-time "initialization cycle". Populate the map in `init()`.
+* `exit` has to signal the loop to stop. Usual trick is a sentinel error (`errExit`).
+
+**5. external.go**
+
+* A command that runs and exits non-zero is reported as "command not found". `runCommand` returns `found=false` alongside the error, and `execute()` checks `!found` first, so the error is dropped. Failing test: a fixture that exits 1. Fix: separate lookup from run, and treat `*exec.ExitError` as normal command behaviour, not a shell failure.
+* `cmd.Stderr` is not wired, so the command's own error message is discarded.
+* `exec.Command(filepath.Base(execPath), ...)` throws away the resolved path and makes `exec` search PATH a second time. This revisits the 30-10-26 decision to use the base because "the dir already lives in PATH": a bare name triggers a second `LookPath`, which can disagree with `findExecutable`. Pass `execPath` and set `cmd.Args[0] = name` to keep argv[0].
+* `fi.Mode().Perm() == PermExecutable` is an exact match on `0o755`, so a script with mode `0o775` is "not found" (on Ubuntu's default umask, `chmod +x` on a new file gives 775). Failing test: fixture with `0o775`. Fix: `Mode().Perm()&0o111 != 0 && !fi.IsDir()`.
+
+**6. Deliberately deferred**
+
+* Splitting `parser.go` into tokenizer and parser files. Why not yet: 221 lines is not big. Do it when the tokenizer gets its own test file.
+* Typed tokens (`{Text, Quoted}`) instead of `[]string`. Why wait: only needed for redirection, because `[]string` cannot tell `echo ">"` from `echo >`. Do it at the redirection stage, not before.
+* A standalone empty quote (`echo "" x`) should pass an empty argument, as real shells do. The tests currently assert the opposite (`ReturnsNoArgumentsForEmptyQuotes`, `IgnoresStandaloneEmptyQuotesBetweenArgs`), so this is a deliberate decision, not a quiet fix. The cause is that `buff.Len() > 0` is used to mean "a word is in progress", which conflates "empty word" with "no word". `hello''world` -> `helloworld` is unaffected.
+
+
