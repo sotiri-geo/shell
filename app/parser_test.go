@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 )
@@ -28,7 +27,7 @@ func TestParser(t *testing.T) {
 			input: `'my program' 'x y'`,
 			want: ExecutableRequest{
 				Cmd:  "my program",
-				Args: []string{"x", "y"},
+				Args: []string{"x y"},
 			},
 		},
 	}
@@ -38,7 +37,6 @@ func TestParser(t *testing.T) {
 			p := NewParser(tc.input)
 
 			got, err := p.Parse()
-			fmt.Printf("found: %q\n", got)
 			if err != nil {
 				t.Fatalf("should not error: %v", err)
 			}

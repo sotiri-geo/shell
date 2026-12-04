@@ -12,6 +12,7 @@ var (
 	ErrEndingInBacksreturnlash = errors.New("character must follow an escaped backslash")
 	ErrEndingInBackslash       = errors.New("last character cannot end in backslash")
 	ErrEndOfInputArg           = errors.New("at end of input arg")
+	ErrNoArgsFound             = errors.New("splitting input line revealed no args parsed")
 )
 
 const (
@@ -202,18 +203,18 @@ func NewParser(input string) *Parser {
 }
 
 func (p *Parser) Parse() (ExecutableRequest, error) {
-	// TODO check if not found, return parsing error
-	cmd, args, _ := strings.Cut(p.input, " ")
-	fmt.Printf("got command: %q, and args: %q - after cut string\n", cmd, args)
-	pa := NewArgParser(args)
-	pargs, err := pa.parse()
+	tokens, err := parseArgs(p.input)
 	if err != nil {
 		return ExecutableRequest{}, err
 	}
 
+	if len(tokens) == 0 {
+		return ExecutableRequest{}, ErrNoArgsFound
+	}
+
 	exr := ExecutableRequest{
-		Cmd:  cmd,
-		Args: pargs,
+		Cmd:  tokens[0],
+		Args: tokens[1:],
 	}
 
 	return exr, nil
