@@ -13,29 +13,29 @@ import (
 // It returns to the caller a shouldExit boolean which is true if
 // the exit command was requested and any errors when writing output to writer.
 func execute(line string, out io.Writer) (shouldExit bool, err error) {
-	command, args, _ := strings.Cut(line, " ")
-	pargs, err := parseArgs(args)
+	p := NewParser(line)
+	exr, err := p.Parse()
 	if err != nil {
 		return false, err
 	}
 
-	switch command {
+	switch exr.Cmd {
 	case "exit":
 		return true, nil
 	case "echo":
-		err = handleEcho(pargs, out)
+		err = handleEcho(exr.Args, out)
 	case "type":
-		err = handleType(pargs, out)
+		err = handleType(exr.Args, out)
 	case "pwd":
 		err = handlePwd(out)
 	case "cd":
-		err = handleCd(pargs[0], out)
+		err = handleCd(exr.Args[0], out)
 	// Run external command found in $PATH
 	default:
-		found, err := runCommand(command, out, pargs...)
+		found, err := runCommand(exr.Cmd, out, exr.Args...)
 
 		if !found {
-			fmt.Fprintf(out, "%v: command not found\n", strings.TrimSpace(command))
+			fmt.Fprintf(out, "%v: command not found\n", strings.TrimSpace(exr.Cmd))
 			return false, nil
 		}
 
