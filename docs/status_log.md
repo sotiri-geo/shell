@@ -527,10 +527,6 @@ zsh: command not found: echo
 3. **Wire it up.** Reuse the external-command test pattern with a fixture named `my program` and `PATH` set to its directory. Call `execute()` with `'my program' 'x y'` and expect `<x y>\n`. Confirm the test fails with the old split, then switch `execute()` to the full-line parser and rerun `go test ./...`.
 
 
-### Quoted command TDD
-
-
-
 ### TODO - Follow-ups from review (04-12-26)
 
 Note: the bugs below were found by reading the code, not by running it. Write a failing test for each first to confirm it is real before fixing (same red/green flow as above).

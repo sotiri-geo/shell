@@ -24,53 +24,53 @@ const (
 	Backtick    = '`'
 )
 
-type argParser struct {
+type tokeniser struct {
 	input string
 	pos   int
 	buff  strings.Builder
 	args  []string
 }
 
-func (p *argParser) eof() bool {
-	return p.pos >= len(p.input)
+func (t *tokeniser) eof() bool {
+	return t.pos >= len(t.input)
 }
 
-func (p *argParser) peek() (byte, bool) {
-	if p.eof() {
+func (t *tokeniser) peek() (byte, bool) {
+	if t.eof() {
 		return 0, false
 	}
-	return p.input[p.pos], true
+	return t.input[t.pos], true
 }
 
-func (p *argParser) advance() error {
-	if p.eof() {
+func (t *tokeniser) advance() error {
+	if t.eof() {
 		return ErrEndOfInputArg
 	}
-	p.pos++
+	t.pos++
 	return nil
 }
 
 // readSingleQuoted iterates the cursor until closing quote or EOF, writing each byte
 // to the buffer.
-func (p *argParser) readSingleQuoted() error {
-	if err := p.advance(); err != nil {
+func (t *tokeniser) readSingleQuoted() error {
+	if err := t.advance(); err != nil {
 		return fmt.Errorf("moving to next position when reading single quotes: %w", ErrUnclosedSingleQuote)
 	}
-	for char, found := p.peek(); found; char, found = p.peek() {
+	for char, found := t.peek(); found; char, found = t.peek() {
 		// Early exit when finding corresponding closing quote
 		if char == SingleQuote {
-			p.advance()
+			t.advance()
 			return nil
 		}
-		p.buff.WriteByte(char)
-		p.advance()
+		t.buff.WriteByte(char)
+		t.advance()
 	}
 	// Move cursor
-	p.advance()
+	t.advance()
 	return ErrUnclosedSingleQuote
 }
 
-func (p *argParser) readDoubleQuoted() error {
+func (t *tokeniser) readDoubleQuoted() error {
 	canEscapeWithBackslash := map[byte]bool{
 		DollarSign:  true,
 		Backtick:    true,
@@ -78,27 +78,27 @@ func (p *argParser) readDoubleQuoted() error {
 		Backslash:   true,
 	}
 
-	if err := p.advance(); err != nil {
+	if err := t.advance(); err != nil {
 		return fmt.Errorf("moving to next position when reading double quotes: %w", ErrUnclosedDoubleQuote)
 	}
 
-	for char, found := p.peek(); found; char, found = p.peek() {
+	for char, found := t.peek(); found; char, found = t.peek() {
 		// Early exit when finding corresponding closing quote
 		if char == DoubleQuote {
-			p.advance()
+			t.advance()
 			return nil
 		}
 		// Non backslash - write byte to buffer
 		if char != Backslash {
-			p.buff.WriteByte(char)
-			p.advance()
+			t.buff.WriteByte(char)
+			t.advance()
 			continue
 		}
 
 		// Only backslash char reaches this point, so we can
 		// inspect next element
-		p.advance()
-		nChar, found := p.peek()
+		t.advance()
+		nChar, found := t.peek()
 
 		// Unclosed quotes take priority over backslash last character error
 		if !found {
@@ -107,80 +107,80 @@ func (p *argParser) readDoubleQuoted() error {
 
 		// Ignore backslash and flush next char only
 		if canEscapeWithBackslash[nChar] {
-			p.buff.WriteByte(nChar)
-			p.advance()
+			t.buff.WriteByte(nChar)
+			t.advance()
 			continue
 		}
 		// flush backslash to buffer
-		p.buff.WriteByte(char)
+		t.buff.WriteByte(char)
 	}
 
 	// Move cursor
-	p.advance()
+	t.advance()
 	return ErrUnclosedDoubleQuote
 }
 
-func (p *argParser) readEscape() error {
-	p.advance()
-	if p.eof() {
+func (t *tokeniser) readEscape() error {
+	t.advance()
+	if t.eof() {
 		return ErrEndingInBackslash
 	}
-	if char, found := p.peek(); found {
-		p.buff.WriteByte(char)
+	if char, found := t.peek(); found {
+		t.buff.WriteByte(char)
 	}
-	p.advance()
+	t.advance()
 	return nil
 }
 
-func (p *argParser) skipSpaces() {
+func (t *tokeniser) skipSpaces() {
 	// Flush arg to buffer
-	if p.buff.Len() > 0 {
-		p.args = append(p.args, p.buff.String())
-		p.buff.Reset()
+	if t.buff.Len() > 0 {
+		t.args = append(t.args, t.buff.String())
+		t.buff.Reset()
 	}
 
 	// skip whitespaces
-	for char, found := p.peek(); found && char == WhiteSpace; char, found = p.peek() {
-		p.advance()
+	for char, found := t.peek(); found && char == WhiteSpace; char, found = t.peek() {
+		t.advance()
 	}
 }
 
-func (p *argParser) parse() ([]string, error) {
+func (t *tokeniser) parse() ([]string, error) {
 	var err error
-	for char, found := p.peek(); found; char, found = p.peek() {
+	for char, found := t.peek(); found; char, found = t.peek() {
 		switch char {
 		case Backslash:
-			err = p.readEscape()
+			err = t.readEscape()
 		case SingleQuote:
-			err = p.readSingleQuoted()
+			err = t.readSingleQuoted()
 		case DoubleQuote:
-			err = p.readDoubleQuoted()
+			err = t.readDoubleQuoted()
 		case WhiteSpace:
-			p.skipSpaces()
+			t.skipSpaces()
 		default:
 			// ordinary chars
-			p.buff.WriteByte(char)
-			p.advance()
+			t.buff.WriteByte(char)
+			t.advance()
 		}
 	}
 
-	if p.buff.Len() > 0 {
-		p.args = append(p.args, p.buff.String())
-		p.buff.Reset()
+	if t.buff.Len() > 0 {
+		t.args = append(t.args, t.buff.String())
+		t.buff.Reset()
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	return p.args, nil
+	return t.args, nil
 }
 
-func NewArgParser(args string) *argParser {
-	return &argParser{input: args}
+func NewTokenizer(args string) *tokeniser {
+	return &tokeniser{input: args}
 }
 
-func parseArgs(args string) ([]string, error) {
-	ap := NewArgParser(args)
+func tokenize(args string) ([]string, error) {
+	ap := NewTokenizer(args)
 
 	return ap.parse()
 }
@@ -203,7 +203,7 @@ func NewParser(input string) *Parser {
 }
 
 func (p *Parser) Parse() (ExecutableRequest, error) {
-	tokens, err := parseArgs(p.input)
+	tokens, err := tokenize(p.input)
 	if err != nil {
 		return ExecutableRequest{}, err
 	}

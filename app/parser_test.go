@@ -288,7 +288,7 @@ func assertParsedArgs(t *testing.T, input string, want []string) {
 	t.Helper()
 
 	// WHEN invoking the parser with the input
-	got, err := parseArgs(input)
+	got, err := tokenize(input)
 	// THEN it returns the expected arguments without an error
 	if err != nil {
 		t.Fatalf("parseArgs(%s): %v", input, err)
@@ -339,7 +339,7 @@ func TestParseArgsErrors(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// WHEN invoking the parser with the input
-			got, err := parseArgs(tc.input)
+			got, err := tokenize(tc.input)
 
 			// THEN it returns the expected error and nil arguments
 			if !errors.Is(err, tc.want) {
@@ -354,7 +354,7 @@ func TestParseArgsErrors(t *testing.T) {
 
 func TestArgParser(t *testing.T) {
 	t.Run("parse", func(t *testing.T) {
-		ap := NewArgParser("'hello world'")
+		ap := NewTokenizer("'hello world'")
 
 		got, err := ap.parse()
 		if err != nil {
