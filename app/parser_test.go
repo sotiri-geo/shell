@@ -284,7 +284,7 @@ func assertTokenizedOutput(t *testing.T, input string, want []string) {
 	t.Helper()
 
 	// WHEN invoking the parser with the input
-	got, err := tokenize(input)
+	got, err := tokenizeLine(input)
 	// THEN it returns the expected arguments without an error
 	if err != nil {
 		t.Fatalf("parseArgs(%s): %v", input, err)
@@ -325,6 +325,12 @@ func TestTokenizationErrors(t *testing.T) {
 			want:  ErrUnclosedDoubleQuote,
 		},
 		{
+			// GIVEN a lone character open double quote
+			name:  "RejectsLoneOpenDoubleQuote",
+			input: `"`,
+			want:  ErrUnclosedDoubleQuote,
+		},
+		{
 			// GIVEN a backslash that escapes the final double quote
 			name:  "RejectsEscapedFinalDoubleQuote",
 			input: `"hello\"`,
@@ -335,7 +341,7 @@ func TestTokenizationErrors(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// WHEN invoking the parser with the input
-			got, err := tokenize(tc.input)
+			got, err := tokenizeLine(tc.input)
 
 			// THEN it returns the expected error and nil arguments
 			if !errors.Is(err, tc.want) {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 )
 
@@ -23,38 +22,32 @@ const (
 	Backtick    = '`'
 )
 
-type tokeniser struct {
+type tokenizer struct {
 	input string
 	pos   int
 	word  strings.Builder
 	args  []string
 }
 
-func (t *tokeniser) eof() bool {
+func (t *tokenizer) eof() bool {
 	return t.pos >= len(t.input)
 }
 
-func (t *tokeniser) peek() (byte, bool) {
+func (t *tokenizer) peek() (byte, bool) {
 	if t.eof() {
 		return 0, false
 	}
 	return t.input[t.pos], true
 }
 
-func (t *tokeniser) advance() error {
-	if t.eof() {
-		return ErrEndOfInputArg
-	}
+func (t *tokenizer) advance() {
 	t.pos++
-	return nil
 }
 
 // readSingleQuoted iterates the cursor until closing quote or EOF, writing each byte
 // to the word buffer.
-func (t *tokeniser) readSingleQuoted() error {
-	if err := t.advance(); err != nil {
-		return fmt.Errorf("moving to next position when reading single quotes: %w", ErrUnclosedSingleQuote)
-	}
+func (t *tokenizer) readSingleQuoted() error {
+	t.advance()
 	for char, found := t.peek(); found; char, found = t.peek() {
 		// Early exit when finding corresponding closing quote
 		if char == SingleQuote {
@@ -69,17 +62,14 @@ func (t *tokeniser) readSingleQuoted() error {
 	return ErrUnclosedSingleQuote
 }
 
-func (t *tokeniser) readDoubleQuoted() error {
+func (t *tokenizer) readDoubleQuoted() error {
 	canEscapeWithBackslash := map[byte]bool{
 		DollarSign:  true,
 		Backtick:    true,
 		DoubleQuote: true,
 		Backslash:   true,
 	}
-
-	if err := t.advance(); err != nil {
-		return fmt.Errorf("moving to next position when reading double quotes: %w", ErrUnclosedDoubleQuote)
-	}
+	t.advance()
 
 	for char, found := t.peek(); found; char, found = t.peek() {
 		// Early exit when finding corresponding closing quote
@@ -119,7 +109,7 @@ func (t *tokeniser) readDoubleQuoted() error {
 	return ErrUnclosedDoubleQuote
 }
 
-func (t *tokeniser) readEscape() error {
+func (t *tokenizer) readEscape() error {
 	t.advance()
 	if t.eof() {
 		return ErrEndingInBackslash
@@ -131,20 +121,20 @@ func (t *tokeniser) readEscape() error {
 	return nil
 }
 
-func (t *tokeniser) flushWord() {
+func (t *tokenizer) flushWord() {
 	if t.word.Len() > 0 {
 		t.args = append(t.args, t.word.String())
 		t.word.Reset()
 	}
 }
 
-func (t *tokeniser) skipSpaces() {
+func (t *tokenizer) skipSpaces() {
 	for char, found := t.peek(); found && char == WhiteSpace; char, found = t.peek() {
 		t.advance()
 	}
 }
 
-func (t *tokeniser) tokenize() ([]string, error) {
+func (t *tokenizer) tokenize() ([]string, error) {
 	var err error
 	for char, found := t.peek(); found; char, found = t.peek() {
 		switch char {
@@ -162,24 +152,25 @@ func (t *tokeniser) tokenize() ([]string, error) {
 			t.word.WriteByte(char)
 			t.advance()
 		}
+
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if t.word.Len() > 0 {
 		t.args = append(t.args, t.word.String())
 		t.word.Reset()
 	}
-	if err != nil {
-		return nil, err
-	}
 
 	return t.args, nil
 }
 
-func NewTokenizer(args string) *tokeniser {
-	return &tokeniser{input: args}
+func NewTokenizer(args string) *tokenizer {
+	return &tokenizer{input: args}
 }
 
-func tokenize(args string) ([]string, error) {
+func tokenizeLine(args string) ([]string, error) {
 	t := NewTokenizer(args)
 
 	return t.tokenize()
@@ -191,8 +182,8 @@ type Command struct {
 	// TODO: extend to identify builtins
 }
 
-func ParseLine(input string) (Command, error) {
-	tokens, err := tokenize(input)
+func ParseLine(line string) (Command, error) {
+	tokens, err := tokenizeLine(line)
 	if err != nil {
 		return Command{}, err
 	}
