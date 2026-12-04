@@ -6,9 +6,7 @@ import (
 	"testing"
 )
 
-func TestParser(t *testing.T) {
-	// This test is just to support the construction of
-	// the parser tokenising and parsing the entire input line
+func TestParseLine(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
@@ -50,7 +48,7 @@ func TestParser(t *testing.T) {
 	}
 }
 
-func TestParseArgsUnquoted(t *testing.T) {
+func TestTokenizationUnquoted(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
@@ -80,12 +78,12 @@ func TestParseArgsUnquoted(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assertParsedArgs(t, tc.input, tc.want)
+			assertTokenizedOutput(t, tc.input, tc.want)
 		})
 	}
 }
 
-func TestParseArgsSingleQuoted(t *testing.T) {
+func TestTokenizationSingleQuoted(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
@@ -150,12 +148,12 @@ func TestParseArgsSingleQuoted(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assertParsedArgs(t, tc.input, tc.want)
+			assertTokenizedOutput(t, tc.input, tc.want)
 		})
 	}
 }
 
-func TestParseArgsDoubleQuoted(t *testing.T) {
+func TestTokenizationDoubleQuoted(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
@@ -201,12 +199,12 @@ func TestParseArgsDoubleQuoted(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assertParsedArgs(t, tc.input, tc.want)
+			assertTokenizedOutput(t, tc.input, tc.want)
 		})
 	}
 }
 
-func TestParseArgsBackslashEscapes(t *testing.T) {
+func TestPTokenizationBackslashEscapes(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
@@ -277,12 +275,12 @@ func TestParseArgsBackslashEscapes(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assertParsedArgs(t, tc.input, tc.want)
+			assertTokenizedOutput(t, tc.input, tc.want)
 		})
 	}
 }
 
-func assertParsedArgs(t *testing.T, input string, want []string) {
+func assertTokenizedOutput(t *testing.T, input string, want []string) {
 	t.Helper()
 
 	// WHEN invoking the parser with the input
@@ -296,7 +294,7 @@ func assertParsedArgs(t *testing.T, input string, want []string) {
 	}
 }
 
-func TestParseArgsErrors(t *testing.T) {
+func TestTokenizationErrors(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
@@ -348,20 +346,4 @@ func TestParseArgsErrors(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestArgParser(t *testing.T) {
-	t.Run("parse", func(t *testing.T) {
-		ap := NewTokenizer("'hello world'")
-
-		got, err := ap.parse()
-		if err != nil {
-			t.Fatalf("got error: %v", err)
-		}
-
-		want := []string{"hello world"}
-		if !slices.Equal(got, want) {
-			t.Errorf("got %q, want %q", got, want)
-		}
-	})
 }

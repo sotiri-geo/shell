@@ -12,7 +12,7 @@ var (
 	ErrEndingInBacksreturnlash = errors.New("character must follow an escaped backslash")
 	ErrEndingInBackslash       = errors.New("last character cannot end in backslash")
 	ErrEndOfInputArg           = errors.New("at end of input arg")
-	ErrNoArgsFound             = errors.New("splitting input line revealed no args parsed")
+	ErrEmptyCommand            = errors.New("tokenising returned zero words")
 )
 
 const (
@@ -145,7 +145,7 @@ func (t *tokeniser) skipSpaces() {
 	}
 }
 
-func (t *tokeniser) parse() ([]string, error) {
+func (t *tokeniser) tokenize() ([]string, error) {
 	var err error
 	for char, found := t.peek(); found; char, found = t.peek() {
 		switch char {
@@ -180,9 +180,9 @@ func NewTokenizer(args string) *tokeniser {
 }
 
 func tokenize(args string) ([]string, error) {
-	ap := NewTokenizer(args)
+	t := NewTokenizer(args)
 
-	return ap.parse()
+	return t.tokenize()
 }
 
 type Command struct {
@@ -198,7 +198,7 @@ func ParseLine(input string) (Command, error) {
 	}
 
 	if len(tokens) == 0 {
-		return Command{}, ErrNoArgsFound
+		return Command{}, ErrEmptyCommand
 	}
 
 	cmd := Command{
