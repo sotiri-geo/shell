@@ -524,15 +524,9 @@ zsh: command not found: echo
 
 1. **Red.** Add `'my program' 'x y'` to `TestParserFull`. Expect `Cmd` to be `"my program"` and `Args` to be `[]string{"x y"}`. Run the test to confirm that `strings.Cut` splits at the space inside the quoted command name.
 2. **Green.** Pass the whole line to the existing cursor parser. Check for zero tokens before using the first token as `Cmd` and the rest as `Args`. Keep `echo` valid with no arguments. Keep builtin dispatch in `execute()`.
+3. **Wire it up.** Reuse the external-command test pattern with a fixture named `my program` and `PATH` set to its directory. Call `execute()` with `'my program' 'x y'` and expect `<x y>\n`. Confirm the test fails with the old split, then switch `execute()` to the full-line parser and rerun `go test ./...`.
 
-
-## Tasks - TODO
-
-* Create a single parser that tokenises the entire input line, parsing both the `cmd` and `args`, reusing that logic across both.
-* A lot of the parsing logic can be carried over from ParseArgs, so this is more of a refactoring (with tests) and rewiring task rather than implementation.
-* Future prep (when tackling quoted executables): move away from `strings.Cut(line, " ")` in `execute()` so the parser tokenizes the entire input line (command + args).
 
 ### Quoted command TDD
 
-3. **Wire it up.** Reuse the external-command test pattern with a fixture named `my program` and `PATH` set to its directory. Call `execute()` with `'my program' 'x y'` and expect `<x y>\n`. Confirm the test fails with the old split, then switch `execute()` to the full-line parser and rerun `go test ./...`.
 
