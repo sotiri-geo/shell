@@ -2,9 +2,57 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 )
+
+func TestParser(t *testing.T) {
+	// This test is just to support the construction of
+	// the parser tokenising and parsing the entire input line
+	testCases := []struct {
+		name  string
+		input string
+		want  ExecutableRequest
+	}{
+		{
+			name:  "SplitsUnquotedCommandAndArgs",
+			input: "echo hello",
+			want: ExecutableRequest{
+				Cmd:  "echo",
+				Args: []string{"hello"},
+			},
+		},
+		{
+			name:  "SplitsQuotedCommandAndArgs",
+			input: `'my program' 'x y'`,
+			want: ExecutableRequest{
+				Cmd:  "my program",
+				Args: []string{"x", "y"},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewParser(tc.input)
+
+			got, err := p.Parse()
+			fmt.Printf("found: %q\n", got)
+			if err != nil {
+				t.Fatalf("should not error: %v", err)
+			}
+
+			if got.Cmd != tc.want.Cmd {
+				t.Errorf("got command: %q, want %q", got.Cmd, tc.want.Cmd)
+			}
+
+			if !slices.Equal(got.Args, tc.want.Args) {
+				t.Errorf("got args: %q, want %q", got.Args, tc.want.Args)
+			}
+		})
+	}
+}
 
 func TestParseArgsUnquoted(t *testing.T) {
 	testCases := []struct {

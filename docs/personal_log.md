@@ -105,4 +105,18 @@ Then each syntactic rule becomes a small, self-contained method:
 • readEscape() error
 • flushArg() / skipSpaces()
 
+## Refactoring Parser to take the whole input line 
 
+Currenty design splits cmd, args prior to parser, and the parser only handles 
+```go
+func execute(line string, out io.Writer) (shouldExit bool, err error) {
+	command, args, _ := strings.Cut(line, " ")
+	pargs, err := parseArgs(args)
+	if err != nil {
+		return false, err
+	}
+```
+
+* Issue occurs when we want the same parsing behaviour for the command (i.e. presevered space within quotes etc)
+* Current setup would mean if we continued this way, our design would define similar behaviour in two places
+* Refactoring the parser to now tokenise the entire line and have it responsible for handling both the `cmd` and args means logic lives in one place and the boundary is clear

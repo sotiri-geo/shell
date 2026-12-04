@@ -183,3 +183,38 @@ func parseArgs(args string) ([]string, error) {
 
 	return ap.parse()
 }
+
+// ExecutableRequest is a data structure that encapsulates both its command and corresponding
+// args to run
+type ExecutableRequest struct {
+	Cmd  string
+	Args []string
+	// TODO: extend to identify builtins
+}
+
+// Parser consumes an input line, tokenising and parsing both the cmd and args.
+type Parser struct {
+	input string
+}
+
+func NewParser(input string) *Parser {
+	return &Parser{input}
+}
+
+func (p *Parser) Parse() (ExecutableRequest, error) {
+	// TODO check if not found, return parsing error
+	cmd, args, _ := strings.Cut(p.input, " ")
+	fmt.Printf("got command: %q, and args: %q - after cut string\n", cmd, args)
+	pa := NewArgParser(args)
+	pargs, err := pa.parse()
+	if err != nil {
+		return ExecutableRequest{}, err
+	}
+
+	exr := ExecutableRequest{
+		Cmd:  cmd,
+		Args: pargs,
+	}
+
+	return exr, nil
+}
