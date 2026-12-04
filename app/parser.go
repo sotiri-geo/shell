@@ -7,12 +7,11 @@ import (
 )
 
 var (
-	ErrUnclosedSingleQuote     = errors.New("closing single quote not found")
-	ErrUnclosedDoubleQuote     = errors.New("closing double quote not found")
-	ErrEndingInBacksreturnlash = errors.New("character must follow an escaped backslash")
-	ErrEndingInBackslash       = errors.New("last character cannot end in backslash")
-	ErrEndOfInputArg           = errors.New("at end of input arg")
-	ErrEmptyCommand            = errors.New("tokenising returned zero words")
+	ErrUnclosedSingleQuote = errors.New("closing single quote not found")
+	ErrUnclosedDoubleQuote = errors.New("closing double quote not found")
+	ErrEndingInBackslash   = errors.New("last character cannot end in backslash")
+	ErrEndOfInputArg       = errors.New("at end of input arg")
+	ErrEmptyCommand        = errors.New("tokenising returned zero words")
 )
 
 const (
@@ -27,7 +26,7 @@ const (
 type tokeniser struct {
 	input string
 	pos   int
-	buff  strings.Builder
+	word  strings.Builder
 	args  []string
 }
 
@@ -51,7 +50,7 @@ func (t *tokeniser) advance() error {
 }
 
 // readSingleQuoted iterates the cursor until closing quote or EOF, writing each byte
-// to the buffer.
+// to the word buffer.
 func (t *tokeniser) readSingleQuoted() error {
 	if err := t.advance(); err != nil {
 		return fmt.Errorf("moving to next position when reading single quotes: %w", ErrUnclosedSingleQuote)
@@ -62,7 +61,7 @@ func (t *tokeniser) readSingleQuoted() error {
 			t.advance()
 			return nil
 		}
-		t.buff.WriteByte(char)
+		t.word.WriteByte(char)
 		t.advance()
 	}
 	// Move cursor
@@ -88,9 +87,9 @@ func (t *tokeniser) readDoubleQuoted() error {
 			t.advance()
 			return nil
 		}
-		// Non backslash - write byte to buffer
+		// Non backslash - write byte to word buffer
 		if char != Backslash {
-			t.buff.WriteByte(char)
+			t.word.WriteByte(char)
 			t.advance()
 			continue
 		}
@@ -107,12 +106,12 @@ func (t *tokeniser) readDoubleQuoted() error {
 
 		// Ignore backslash and flush next char only
 		if canEscapeWithBackslash[nChar] {
-			t.buff.WriteByte(nChar)
+			t.word.WriteByte(nChar)
 			t.advance()
 			continue
 		}
-		// flush backslash to buffer
-		t.buff.WriteByte(char)
+		// flush backslash to word buffer
+		t.word.WriteByte(char)
 	}
 
 	// Move cursor
@@ -126,17 +125,16 @@ func (t *tokeniser) readEscape() error {
 		return ErrEndingInBackslash
 	}
 	if char, found := t.peek(); found {
-		t.buff.WriteByte(char)
+		t.word.WriteByte(char)
 	}
 	t.advance()
 	return nil
 }
 
 func (t *tokeniser) flushWord() {
-	// Flush tokens to buffer
-	if t.buff.Len() > 0 {
-		t.args = append(t.args, t.buff.String())
-		t.buff.Reset()
+	if t.word.Len() > 0 {
+		t.args = append(t.args, t.word.String())
+		t.word.Reset()
 	}
 }
 
@@ -161,14 +159,14 @@ func (t *tokeniser) tokenize() ([]string, error) {
 			t.skipSpaces()
 		default:
 			// ordinary chars
-			t.buff.WriteByte(char)
+			t.word.WriteByte(char)
 			t.advance()
 		}
 	}
 
-	if t.buff.Len() > 0 {
-		t.args = append(t.args, t.buff.String())
-		t.buff.Reset()
+	if t.word.Len() > 0 {
+		t.args = append(t.args, t.word.String())
+		t.word.Reset()
 	}
 	if err != nil {
 		return nil, err

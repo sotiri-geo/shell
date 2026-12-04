@@ -530,6 +530,8 @@ zsh: command not found: echo
 * `ExecutableRequest{Cmd, Args}` -> `Command{Name, Args}`, and `exr` -> `cmd`. Why: "Request" implies client/server, and `Cmd` actually holds the name.
 * `ErrNoArgsFound` -> `ErrEmptyCommand`. Why: it now means "tokenising gave zero words" i.e. a blank line, not "no args".
 * `skipSpaces()` -> split into `flushWord()` and `skipSpaces()`. Why: the name hides that it also appends the current word to `args`.
+* `buff` -> `word`. Why: says what it holds, not what it is.
+* Delete `ErrEndingInBacksreturnlash`. Why: typo, and the only reference I could see was its definition (grep to confirm).
 
 ### TODO - Follow-ups from review (04-12-26)
 
@@ -541,9 +543,6 @@ Suggested order: 1 and 2 (one commit each, tests are the safety net), then 3, 4,
 
 Names drift when responsibilities move. `argParser` was born to parse args, but `Parse()` now sends the whole line through it, command included.
 
-* `buff` -> `word`. Why: says what it holds, not what it is.
-* Delete `ErrEndingInBacksreturnlash`. Why: typo, and the only reference I could see was its definition (grep to confirm).
-* Lower-case the exported names in package main (`NewParser`, `NewArgParser`, `Backtick`, ...). Why: nothing can import `main`, so the capital letter signals nothing.
 
 **2. Dead code and hidden invariants in the tokenizer**
 
