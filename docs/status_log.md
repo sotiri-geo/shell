@@ -525,7 +525,9 @@ zsh: command not found: echo
 1. **Red.** Add `'my program' 'x y'` to `TestParserFull`. Expect `Cmd` to be `"my program"` and `Args` to be `[]string{"x y"}`. Run the test to confirm that `strings.Cut` splits at the space inside the quoted command name.
 2. **Green.** Pass the whole line to the existing cursor parser. Check for zero tokens before using the first token as `Cmd` and the rest as `Args`. Keep `echo` valid with no arguments. Keep builtin dispatch in `execute()`.
 3. **Wire it up.** Reuse the external-command test pattern with a fixture named `my program` and `PATH` set to its directory. Call `execute()` with `'my program' 'x y'` and expect `<x y>\n`. Confirm the test fails with the old split, then switch `execute()` to the full-line parser and rerun `go test ./...`.
-
+* `argParser` -> `tokenizer`, `parseArgs` -> `tokenize`, `NewArgParser` -> `newTokenizer`. Why: it splits the whole line into words, not just args. Lexing (string -> words, quoting rules) is a different job to parsing (words -> command + args), and the names should say which one it is.
+* `Parser` struct -> `parseLine(line) (Command, error)`. Why: it only holds `input` and has no state, so it is a function in disguise. `argParser` stays a struct because it genuinely has state (`pos`, `buff`, `args`).
+* `ExecutableRequest{Cmd, Args}` -> `Command{Name, Args}`, and `exr` -> `cmd`. Why: "Request" implies client/server, and `Cmd` actually holds the name.
 
 ### TODO - Follow-ups from review (04-12-26)
 
@@ -537,9 +539,6 @@ Suggested order: 1 and 2 (one commit each, tests are the safety net), then 3, 4,
 
 Names drift when responsibilities move. `argParser` was born to parse args, but `Parse()` now sends the whole line through it, command included.
 
-* `argParser` -> `tokenizer`, `parseArgs` -> `tokenize`, `NewArgParser` -> `newTokenizer`. Why: it splits the whole line into words, not just args. Lexing (string -> words, quoting rules) is a different job to parsing (words -> command + args), and the names should say which one it is.
-* `Parser` struct -> `parseLine(line) (Command, error)`. Why: it only holds `input` and has no state, so it is a function in disguise. `argParser` stays a struct because it genuinely has state (`pos`, `buff`, `args`).
-* `ExecutableRequest{Cmd, Args}` -> `Command{Name, Args}`, and `exr` -> `cmd`. Why: "Request" implies client/server, and `Cmd` actually holds the name.
 * `ErrNoArgsFound` -> `ErrEmptyCommand`. Why: it now means "tokenising gave zero words" i.e. a blank line, not "no args".
 * `skipSpaces()` -> split into `flushWord()` and `skipSpaces()`. Why: the name hides that it also appends the current word to `args`.
 * `buff` -> `word`. Why: says what it holds, not what it is.

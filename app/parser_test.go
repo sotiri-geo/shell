@@ -12,21 +12,21 @@ func TestParser(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
-		want  ExecutableRequest
+		want  Command
 	}{
 		{
 			name:  "SplitsUnquotedCommandAndArgs",
 			input: "echo hello",
-			want: ExecutableRequest{
-				Cmd:  "echo",
+			want: Command{
+				Name: "echo",
 				Args: []string{"hello"},
 			},
 		},
 		{
 			name:  "SplitsQuotedCommandAndArgs",
 			input: `'my program' 'x y'`,
-			want: ExecutableRequest{
-				Cmd:  "my program",
+			want: Command{
+				Name: "my program",
 				Args: []string{"x y"},
 			},
 		},
@@ -34,15 +34,13 @@ func TestParser(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			p := NewParser(tc.input)
-
-			got, err := p.Parse()
+			got, err := ParseLine(tc.input)
 			if err != nil {
 				t.Fatalf("should not error: %v", err)
 			}
 
-			if got.Cmd != tc.want.Cmd {
-				t.Errorf("got command: %q, want %q", got.Cmd, tc.want.Cmd)
+			if got.Name != tc.want.Name {
+				t.Errorf("got command: %q, want %q", got.Name, tc.want.Name)
 			}
 
 			if !slices.Equal(got.Args, tc.want.Args) {

@@ -185,37 +185,26 @@ func tokenize(args string) ([]string, error) {
 	return ap.parse()
 }
 
-// ExecutableRequest is a data structure that encapsulates both its command and corresponding
-// args to run
-type ExecutableRequest struct {
-	Cmd  string
+type Command struct {
+	Name string
 	Args []string
 	// TODO: extend to identify builtins
 }
 
-// Parser consumes an input line, tokenising and parsing both the cmd and args.
-type Parser struct {
-	input string
-}
-
-func NewParser(input string) *Parser {
-	return &Parser{input}
-}
-
-func (p *Parser) Parse() (ExecutableRequest, error) {
-	tokens, err := tokenize(p.input)
+func ParseLine(input string) (Command, error) {
+	tokens, err := tokenize(input)
 	if err != nil {
-		return ExecutableRequest{}, err
+		return Command{}, err
 	}
 
 	if len(tokens) == 0 {
-		return ExecutableRequest{}, ErrNoArgsFound
+		return Command{}, ErrNoArgsFound
 	}
 
-	exr := ExecutableRequest{
-		Cmd:  tokens[0],
+	cmd := Command{
+		Name: tokens[0],
 		Args: tokens[1:],
 	}
 
-	return exr, nil
+	return cmd, nil
 }

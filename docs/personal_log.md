@@ -136,3 +136,25 @@ This is more associated to `tokenising`, which by defininiton takes inputs and s
 **Lexer**
 
 The lexer extends the tokeniser definition and classifies the tokens like `SPACE`, `WORD`, `REDIRECT`, so we can think of this as a `{text, classification}.` In practice, most codebases use these terms interchangably, but for the purpose of accuracy, we refrain from doing that and keep their strict definitio In practice, most codebases use these terms interchangably, but for the purpose of accuracy, we refrain from doing that and keep their strict definition.
+
+**Parser**
+
+Takes words and creates structure from it. We can think of it as constructing relationships between the tokens, like an AST.
+
+
+## Recognising a func over a struct with methods
+
+```go
+// Parser consumes an input line, tokenising and parsing both the cmd and args.
+type Parser struct {
+	input string
+}
+
+func (p *Parser) Parse() (ExecutableRequest, error) {
+	tokens, err := tokenize(p.input)
+    ...
+    }
+```
+
+The example above only holds input and has no state, so this should be a straight forward function. The naming is slightly incorrect as well as we are tokenzing the input line, so name it that!
+
