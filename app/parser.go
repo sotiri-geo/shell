@@ -23,10 +23,11 @@ const (
 )
 
 type tokenizer struct {
-	input string
-	pos   int
-	word  strings.Builder
-	args  []string
+	input            string
+	pos              int
+	word             strings.Builder
+	args             []string
+	backslashEscapes map[byte]bool
 }
 
 func (t *tokenizer) eof() bool {
@@ -63,12 +64,6 @@ func (t *tokenizer) readSingleQuoted() error {
 }
 
 func (t *tokenizer) readDoubleQuoted() error {
-	canEscapeWithBackslash := map[byte]bool{
-		DollarSign:  true,
-		Backtick:    true,
-		DoubleQuote: true,
-		Backslash:   true,
-	}
 	t.advance()
 
 	for char, found := t.peek(); found; char, found = t.peek() {
@@ -95,7 +90,7 @@ func (t *tokenizer) readDoubleQuoted() error {
 		}
 
 		// Ignore backslash and flush next char only
-		if canEscapeWithBackslash[nChar] {
+		if t.backslashEscapes[nChar] {
 			t.word.WriteByte(nChar)
 			t.advance()
 			continue
@@ -167,7 +162,13 @@ func (t *tokenizer) tokenize() ([]string, error) {
 }
 
 func NewTokenizer(args string) *tokenizer {
-	return &tokenizer{input: args}
+	backslashEscapes := map[byte]bool{
+		DollarSign:  true,
+		Backtick:    true,
+		DoubleQuote: true,
+		Backslash:   true,
+	}
+	return &tokenizer{input: args, backslashEscapes: backslashEscapes}
 }
 
 func tokenizeLine(args string) ([]string, error) {

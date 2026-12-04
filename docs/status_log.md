@@ -534,17 +534,13 @@ zsh: command not found: echo
 * Delete `ErrEndingInBacksreturnlash`. Why: typo, and the only reference I could see was its definition (grep to confirm).
 * Make `advance()` return nothing. Why: it returns an error that is ignored in about eight places, and the two places that check it are unreachable because `parse()` has already peeked the quote byte.
 * `parse()` should return on the first error, not overwrite `err` and check after the loop. Why: the current version only works because every error path happens to hit EOF. A new error path that doesn't would silently lose earlier errors.
+* Hoist the `canEscapeWithBackslash` map in `readDoubleQuoted` to package level. Why: it is rebuilt on every call.
 
 ### TODO - Follow-ups from review (04-12-26)
 
 Note: the bugs below were found by reading the code, not by running it. Write a failing test for each first to confirm it is real before fixing (same red/green flow as above).
 
 Suggested order: 1 and 2 (one commit each, tests are the safety net), then 3, 4, 5.
-
-
-**2. Dead code and hidden invariants in the tokenizer**
-
-* Hoist the `canEscapeWithBackslash` map in `readDoubleQuoted` to package level. Why: it is rebuilt on every call.
 
 **3. Error taxonomy (highest value)**
 
