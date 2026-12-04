@@ -132,14 +132,15 @@ func (t *tokeniser) readEscape() error {
 	return nil
 }
 
-func (t *tokeniser) skipSpaces() {
-	// Flush arg to buffer
+func (t *tokeniser) flushWord() {
+	// Flush tokens to buffer
 	if t.buff.Len() > 0 {
 		t.args = append(t.args, t.buff.String())
 		t.buff.Reset()
 	}
+}
 
-	// skip whitespaces
+func (t *tokeniser) skipSpaces() {
 	for char, found := t.peek(); found && char == WhiteSpace; char, found = t.peek() {
 		t.advance()
 	}
@@ -156,6 +157,7 @@ func (t *tokeniser) tokenize() ([]string, error) {
 		case DoubleQuote:
 			err = t.readDoubleQuoted()
 		case WhiteSpace:
+			t.flushWord()
 			t.skipSpaces()
 		default:
 			// ordinary chars
