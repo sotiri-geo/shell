@@ -97,7 +97,7 @@ func run(in io.Reader, out io.Writer) error {
 func main() {
 	// We need to create the loop phase of this execution
 	if err := run(os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "running shell program: %v", err)
+		fmt.Fprintf(os.Stderr, "running shell program: %v\n", err)
 		// Exit with non-zero status code to indicate failure
 		os.Exit(1)
 	}
