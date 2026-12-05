@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -10,7 +11,8 @@ var (
 	ErrUnclosedDoubleQuote = errors.New("closing double quote not found")
 	ErrEndingInBackslash   = errors.New("last character cannot end in backslash")
 	ErrEndOfInputArg       = errors.New("at end of input arg")
-	ErrEmptyCommand        = errors.New("tokenising returned zero words")
+	ErrEmptyCommand        = errors.New("empty input provided")
+	ErrSyntax              = errors.New("illegal syntax provided")
 )
 
 const (
@@ -185,12 +187,12 @@ type Command struct {
 
 func ParseLine(line string) (Command, error) {
 	tokens, err := tokenizeLine(line)
+	// Every error returned here describes an invalid input on the current line
 	if err != nil {
-		return Command{}, err
+		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, err)
 	}
-
 	if len(tokens) == 0 {
-		return Command{}, ErrEmptyCommand
+		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
 	}
 
 	cmd := Command{

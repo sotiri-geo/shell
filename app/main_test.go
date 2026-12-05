@@ -155,13 +155,23 @@ func TestRun(t *testing.T) {
 			// Tests graceful handling of unclosed single quote
 			name:  "ContinuesAfterUnclosedSingleQuote",
 			input: "echo 'unclosed\necho still running\n",
-			want:  "$ error: closing single quote not found\n$ still running\n$ ",
+			want:  "$ error: illegal syntax provided: closing single quote not found\n$ still running\n$ ",
 		},
 		{
 			// Tests graceful handling of unclosed double quote
 			name:  "ContinuesAfterUnclosedDoubleQuote",
 			input: "echo \"hello\necho still running\n",
-			want:  "$ error: closing double quote not found\n$ still running\n$ ",
+			want:  "$ error: illegal syntax provided: closing double quote not found\n$ still running\n$ ",
+		},
+		{
+			name:  "ContinuesAfterBackslashEnding",
+			input: "echo hi\\\necho again\n",
+			want:  "$ error: illegal syntax provided: last character cannot end in backslash\n$ again\n$ ",
+		},
+		{
+			name:  "ContinuesAfterEmptyQuotedInput",
+			input: "''\necho again\n",
+			want:  "$ error: illegal syntax provided: empty input provided\n$ again\n$ ",
 		},
 	}
 

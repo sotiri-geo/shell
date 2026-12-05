@@ -77,7 +77,8 @@ func run(in io.Reader, out io.Writer) error {
 		}
 		shouldExit, execErr := execute(line, out)
 
-		if errors.Is(execErr, ErrUnclosedSingleQuote) || errors.Is(execErr, ErrUnclosedDoubleQuote) {
+		// Recoverable errors
+		if errors.Is(execErr, ErrSyntax) {
 			if _, writeErr := fmt.Fprintf(out, "error: %v\n", execErr); writeErr != nil {
 				return writeErr
 			}

@@ -158,3 +158,46 @@ func (p *Parser) Parse() (ExecutableRequest, error) {
 
 The example above only holds input and has no state, so this should be a straight forward function. The naming is slightly incorrect as well as we are tokenzing the input line, so name it that!
 
+## Classifying errors at the boundaries
+
+Making a clear distinction about the types of errors that can be returned from each method allows downstream handlers to know how to classify them. The case example here was:
+
+```go 
+func ParseLine(line string) (Command, error) {
+	tokens, err := tokenizeLine(line)
+	// Every error returned here describes an invalid input on the current line
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, err)
+	}
+	if len(tokens) == 0 {
+		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
+	}
+
+    ...
+}
+```
+
+In the run() method we handle the error that run recognises, which is `ErrSyntax`:
+
+```go
+func run(in io.Reader, out io.Writer) error {
+	reader := bufio.NewReader(in)
+	for {
+        ...
+		// Recoverable errors
+		if errors.Is(execErr, ErrSyntax) {
+			if _, writeErr := fmt.Fprintf(out, "error: %v\n", execErr); writeErr != nil {
+				return writeErr
+			}
+			continue
+		}
+    }
+```
+
+Here we created a parent error ErrSyntax that would wrap with the existing behaviour error that was returned like ErrUnclosedSingleQuote which is internal to the parser. This makes classifying the error at each boundary well understood. What does that mean in practice: 
+
+* run() knows `ErrSyntax`: a recoverable error that gets returned from ParseLine 
+* ParseLine() knows err from tokenizeLine is because the input line is invalid. Then we wrap with ErrSyntax and return to the caller who now only needs to concern themselves with pattern matching on the ErrSyntax.
+
+
+

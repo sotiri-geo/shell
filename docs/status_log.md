@@ -536,17 +536,17 @@ zsh: command not found: echo
 * `parse()` should return on the first error, not overwrite `err` and check after the loop. Why: the current version only works because every error path happens to hit EOF. A new error path that doesn't would silently lose earlier errors.
 * Hoist the `canEscapeWithBackslash` map in `readDoubleQuoted` to package level. Why: it is rebuilt on every call.
 
+**3. Error taxonomy (highest value)**
+
+* Problem: `run()` lists the two unclosed-quote errors by name and returns on anything else, which exits the shell. By tracing, `''` (-> `ErrEmptyCommand`) and `echo hi\` (-> `ErrEndingInBackslash`) both exit it. Same class of bug as 08-11-26 ("returning errors stops execution/exits shell").
+* Failing test first: `run()` with `''` then `echo after`, and `echo hi\` then `echo after`. Expect "after" in the output.
+* Fix: add `ErrSyntax` as a parent and wrap with `fmt.Errorf("%w: %w", ErrSyntax, ErrUnclosedSingleQuote)` (Go 1.20+). `run()` then checks `errors.Is(err, ErrSyntax)`, prints, and continues. Only real failures (e.g. the writer failing) end the loop. Why: `run()` currently has to learn about every new error one by one.
+
 ### TODO - Follow-ups from review (04-12-26)
 
 Note: the bugs below were found by reading the code, not by running it. Write a failing test for each first to confirm it is real before fixing (same red/green flow as above).
 
 Suggested order: 1 and 2 (one commit each, tests are the safety net), then 3, 4, 5.
-
-**3. Error taxonomy (highest value)**
-
-* Problem: `run()` lists the two unclosed-quote errors by name and returns on anything else, which exits the shell. By tracing, `''` (-> `ErrNoArgsFound`) and `echo hi\` (-> `ErrEndingInBackslash`) both exit it. Same class of bug as 08-11-26 ("returning errors stops execution/exits shell").
-* Failing test first: `run()` with `''` then `echo after`, and `echo hi\` then `echo after`. Expect "after" in the output.
-* Fix: add `ErrSyntax` as a parent and wrap with `fmt.Errorf("%w: %w", ErrSyntax, ErrUnclosedSingleQuote)` (Go 1.20+). `run()` then checks `errors.Is(err, ErrSyntax)`, prints, and continues. Only real failures (e.g. the writer failing) end the loop. Why: `run()` currently has to learn about every new error one by one.
 
 **4. Builtin registry**
 
