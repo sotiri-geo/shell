@@ -554,24 +554,3 @@ zsh: command not found: echo
 * `exit` has to signal the loop to stop. Usual trick is a sentinel error (`errExit`). Change the design so that we don't return a boolean check `shouldExit` rather, the sentinel error `errExit` is checked during the REPL for an early exit. This makes the upstream handler in
   execute() not resposible for knowing when to signal an early exit, and allows the run() to check for sentinel. This reduces the number of values execute() returns to just a single error value rather than (shouldExit, err).
 
-### TODO - Follow-ups from review (04-12-26)
-
-Note: the bugs below were found by reading the code, not by running it. Write a failing test for each first to confirm it is real before fixing (same red/green flow as above).
-
-Suggested order: 1 and 2 (one commit each, tests are the safety net), then 3, 4, 5.
-
-
-**5. external.go**
-
-* A command that runs and exits non-zero is reported as "command not found". `runCommand` returns `found=false` alongside the error, and `execute()` checks `!found` first, so the error is dropped. Failing test: a fixture that exits 1. Fix: separate lookup from run, and treat `*exec.ExitError` as normal command behaviour, not a shell failure.
-* `cmd.Stderr` is not wired, so the command's own error message is discarded.
-* `exec.Command(filepath.Base(execPath), ...)` throws away the resolved path and makes `exec` search PATH a second time. This revisits the 30-10-26 decision to use the base because "the dir already lives in PATH": a bare name triggers a second `LookPath`, which can disagree with `findExecutable`. Pass `execPath` and set `cmd.Args[0] = name` to keep argv[0].
-* `fi.Mode().Perm() == PermExecutable` is an exact match on `0o755`, so a script with mode `0o775` is "not found" (on Ubuntu's default umask, `chmod +x` on a new file gives 775). Failing test: fixture with `0o775`. Fix: `Mode().Perm()&0o111 != 0 && !fi.IsDir()`.
-
-**6. Deliberately deferred**
-
-* Splitting `parser.go` into tokenizer and parser files. Why not yet: 221 lines is not big. Do it when the tokenizer gets its own test file.
-* Typed tokens (`{Text, Quoted}`) instead of `[]string`. Why wait: only needed for redirection, because `[]string` cannot tell `echo ">"` from `echo >`. Do it at the redirection stage, not before.
-* A standalone empty quote (`echo "" x`) should pass an empty argument, as real shells do. The tests currently assert the opposite (`ReturnsNoArgumentsForEmptyQuotes`, `IgnoresStandaloneEmptyQuotesBetweenArgs`), so this is a deliberate decision, not a quiet fix. The cause is that `buff.Len() > 0` is used to mean "a word is in progress", which conflates "empty word" with "no word". `hello''world` -> `helloworld` is unaffected.
-
-
