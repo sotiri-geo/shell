@@ -15,7 +15,7 @@ var builtinByID map[string]builtin
 
 func init() {
 	builtinByID = map[string]builtin{
-		"exit": nil,
+		"exit": func(args []string, out io.Writer) error { return handleExit() },
 		"echo": handleEcho,
 		"type": handleType,
 		"pwd":  func(args []string, out io.Writer) error { return handlePwd(out) },
@@ -23,33 +23,29 @@ func init() {
 	}
 }
 
-// execute accepts the unparsed user input text and routes to the requested command.
-// It returns to the caller a shouldExit boolean which is true if
-// the exit command was requested and any errors when writing output to writer.
-func execute(line string, out io.Writer) (shouldExit bool, err error) {
+// execute parses a line and dispatches the requested command.
+// It returns errExit to signal a normal shell exit.
+func execute(line string, out io.Writer) error {
 	cmd, err := ParseLine(line)
 	if err != nil {
-		return false, err
+		return err
 	}
 
 	if builtinCmd, found := builtinByID[cmd.Name]; found {
-		if cmd.Name == "exit" {
-			return true, nil
-		}
 		err = builtinCmd(cmd.Args, out)
-		return false, err
+		return err
 	}
 	found, err := runCommand(cmd.Name, out, cmd.Args...)
 
 	if !found {
 		fmt.Fprintf(out, "%v: command not found\n", strings.TrimSpace(cmd.Name))
-		return false, nil
+		return nil
 	}
 
 	if err != nil {
-		return false, fmt.Errorf("executing command: %w", err)
+		return fmt.Errorf("executing command: %w", err)
 	}
-	return false, err
+	return err
 }
 
 // run will read from in and write to out. We accept both the io.Reader and io.Writer interfaces
@@ -81,7 +77,12 @@ func run(in io.Reader, out io.Writer) error {
 		if len(line) == 0 {
 			continue
 		}
-		shouldExit, execErr := execute(line, out)
+		execErr := execute(line, out)
+
+		// Exit signal by user
+		if errors.Is(execErr, errExit) {
+			return nil
+		}
 
 		// Recoverable errors
 		if errors.Is(execErr, ErrSyntax) {
@@ -95,7 +96,7 @@ func run(in io.Reader, out io.Writer) error {
 			return execErr
 		}
 
-		if shouldExit || err == io.EOF {
+		if err == io.EOF {
 			return nil
 		}
 	}

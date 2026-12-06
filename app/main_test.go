@@ -23,12 +23,9 @@ func TestExecutePreservesExternalArgumentBoundaries(t *testing.T) {
 	t.Setenv("PATH", dir)
 
 	var output bytes.Buffer
-	shouldExit, err := execute("print_args 'x y' z", &output)
+	err := execute("print_args 'x y' z", &output)
 	if err != nil {
 		t.Fatalf("execute: %v", err)
-	}
-	if shouldExit {
-		t.Error("external command exited the shell")
 	}
 	if got, want := output.String(), "<x y>\n<z>\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)

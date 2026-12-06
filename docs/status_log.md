@@ -551,6 +551,8 @@ zsh: command not found: echo
 * One `map[string]builtin` with `type builtin func(args []string, out io.Writer) error`. `execute()` looks up in it and `type` checks membership. Why: this is the "Duplication exists" note from 24-10-26, and `handleType` has a comment saying its table "must be consistent" with `execute()`. A comment warning about that means two sources of truth.
 * A uniform signature also fixes `cd` with no args: `exr.Args[0]` panics when `Args` is empty. Failing test first: `execute("cd", out)`. Let `handleCd` validate its own args.
 * Gotcha: `handleType` references the map and the map references `handleType`, which is a compile-time "initialization cycle". Populate the map in `init()`.
+* `exit` has to signal the loop to stop. Usual trick is a sentinel error (`errExit`). Change the design so that we don't return a boolean check `shouldExit` rather, the sentinel error `errExit` is checked during the REPL for an early exit. This makes the upstream handler in
+  execute() not resposible for knowing when to signal an early exit, and allows the run() to check for sentinel. This reduces the number of values execute() returns to just a single error value rather than (shouldExit, err).
 
 ### TODO - Follow-ups from review (04-12-26)
 
@@ -558,7 +560,6 @@ Note: the bugs below were found by reading the code, not by running it. Write a 
 
 Suggested order: 1 and 2 (one commit each, tests are the safety net), then 3, 4, 5.
 
-* `exit` has to signal the loop to stop. Usual trick is a sentinel error (`errExit`).
 
 **5. external.go**
 

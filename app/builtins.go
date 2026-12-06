@@ -14,6 +14,13 @@ const (
 	PermReadWrite  = 0o666
 )
 
+var errExit = errors.New("signal to exit program")
+
+// handleExit <TODO>
+func handleExit() error {
+	return errExit
+}
+
 // handleEcho will write args directly to out
 func handleEcho(args []string, out io.Writer) error {
 	// Using Fprintf for consistency so its obvious when printing a new line
