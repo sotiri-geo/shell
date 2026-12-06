@@ -26,16 +26,9 @@ func handleEcho(args []string, out io.Writer) error {
 // its an identifiable builtin command or not recognised
 // The builtinTypes table must be consistent with whats matched in execute()
 func handleType(args []string, out io.Writer) error {
-	builtinTypes := map[string]bool{
-		"echo": true,
-		"exit": true,
-		"type": true,
-		"pwd":  true,
-		"cd":   true,
-	}
 	var err error
 	for _, arg := range args {
-		if builtinTypes[arg] {
+		if _, found := builtinByID[arg]; found {
 			_, err = fmt.Fprintf(out, "%s is a shell builtin\n", arg)
 			if err != nil {
 				return err

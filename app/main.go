@@ -9,6 +9,20 @@ import (
 	"strings"
 )
 
+type builtin func(args []string, out io.Writer) error
+
+var builtinByID map[string]builtin
+
+func init() {
+	builtinByID = map[string]builtin{
+		"exit": nil,
+		"echo": handleEcho,
+		"type": handleType,
+		"pwd":  func(args []string, out io.Writer) error { return handlePwd(out) },
+		"cd":   func(args []string, out io.Writer) error { return handleCd(args[0], out) },
+	}
+}
+
 // execute accepts the unparsed user input text and routes to the requested command.
 // It returns to the caller a shouldExit boolean which is true if
 // the exit command was requested and any errors when writing output to writer.
@@ -18,30 +32,22 @@ func execute(line string, out io.Writer) (shouldExit bool, err error) {
 		return false, err
 	}
 
-	switch cmd.Name {
-	case "exit":
-		return true, nil
-	case "echo":
-		err = handleEcho(cmd.Args, out)
-	case "type":
-		err = handleType(cmd.Args, out)
-	case "pwd":
-		err = handlePwd(out)
-	case "cd":
-		err = handleCd(cmd.Args[0], out)
-	// Run external command found in $PATH
-	default:
-		found, err := runCommand(cmd.Name, out, cmd.Args...)
-
-		if !found {
-			fmt.Fprintf(out, "%v: command not found\n", strings.TrimSpace(cmd.Name))
-			return false, nil
+	if builtinCmd, found := builtinByID[cmd.Name]; found {
+		if cmd.Name == "exit" {
+			return true, nil
 		}
+		err = builtinCmd(cmd.Args, out)
+		return false, err
+	}
+	found, err := runCommand(cmd.Name, out, cmd.Args...)
 
-		if err != nil {
-			return false, fmt.Errorf("executing command: %w", err)
-		}
+	if !found {
+		fmt.Fprintf(out, "%v: command not found\n", strings.TrimSpace(cmd.Name))
+		return false, nil
+	}
 
+	if err != nil {
+		return false, fmt.Errorf("executing command: %w", err)
 	}
 	return false, err
 }

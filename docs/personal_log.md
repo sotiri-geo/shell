@@ -199,5 +199,46 @@ Here we created a parent error ErrSyntax that would wrap with the existing behav
 * run() knows `ErrSyntax`: a recoverable error that gets returned from ParseLine 
 * ParseLine() knows err from tokenizeLine is because the input line is invalid. Then we wrap with ErrSyntax and return to the caller who now only needs to concern themselves with pattern matching on the ErrSyntax.
 
+## Finding a usecase for init()
+
+Package level initialization occurs during package imports, with the full breakdown [here](https://go.dev/ref/spec#Package_initialization). But I found a sticking point that had a usecase for the init() func. This func takes 0 params and return no values. Its sole purpose is to run during the initialization process after the package level initialization finishes. In my case, before main() starts.
+
+```go
+// main.go
+var builtinByID = map[string]builtin{
+        "type": handleType,
+        ...
+    }
+}
+
+// builtin.go
+func handleType(args []string, out io.Writer) error {
+	var err error
+	for _, arg := range args {
+		if _, found := builtinByID[arg]; found {
+			_, err = fmt.Fprintf(out, "%s is a shell builtin\n", arg)
+			if err != nil {
+				return err
+			}
+		} else {
+
+```
 
 
+Here’s a small example using your registry. It shows just the entry involved in the cycle.
+
+```go
+var builtinByID map[string]builtin
+
+func init() {
+    builtinByID = map[string]builtin{
+        "type": handleType,
+    }
+}
+```
+
+The declaration starts builtinByID as a nil map. Then init() assigns the map literal. Storing handleType in the map doesn’t call it. It just stores the function so execute() can call it later, when the registry is ready.
+
+That timing explains why this solves your error. In your original declaration, Go checks the initializer and sees builtinByID → handleType → builtinByID. Moving the assignment into init() takes it out of package-variable initialization. The runtime relationship still makes sense. The registry stores handleType, and handleType reads the registry when someone runs type. 
+
+When to use it: For a small predictable setup with no side effects. Static registry mapping fits well. If setup needs a different configuration/can fail, then a separate function that can easily be tested in isolation for its lifecycle is recommended.
