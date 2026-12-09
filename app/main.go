@@ -98,7 +98,7 @@ func run(in io.Reader, stdout, stderr io.Writer) error {
 		}
 
 		// Recoverable errors
-		if errors.Is(execErr, ErrSyntax) || errors.Is(execErr, ErrRedirect) {
+		if errors.Is(execErr, ErrSyntax) || errors.Is(execErr, ErrRedirect) || errors.Is(execErr, ErrExternalCommand) {
 			if _, writeErr := fmt.Fprintf(stdout, "error: %v\n", execErr); writeErr != nil {
 				return writeErr
 			}

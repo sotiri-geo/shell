@@ -650,8 +650,8 @@ Responsibility split is right: the parser describes the redirect (data only), `e
 * `ParseLine` edge cases:
   * `echo hi 1> f` leaves `1>` as an arg
   * `echo >` should return `ErrNoFileDefined` (wrapped in `ErrSyntax`)
-  * redirect not at the end of the line (`echo hi > f world`)
-* Pre-existing, check: `runCommand` errors on a non-zero exit and `run()` treats that as fatal. Try `ls /nonexistent`.
+  * redirect not at the end of the line (`echo hi > f world`) - should append to words to args after filename
+* Pre-existing, check: `runCommand` errors on a non-zero exit and `run()` treats that as fatal. Try `ls /nonexistent`. <<< Figure out what this means - ask claude
 
 **Design**
 

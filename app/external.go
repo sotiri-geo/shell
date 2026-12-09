@@ -1,11 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"path/filepath"
 )
+
+var ErrExternalCommand = errors.New("external command")
 
 func runCommand(name string, stdout, stderr io.Writer, arg ...string) (found bool, err error) {
 	if execPath, found := findExecutable(name, "PATH"); found {
@@ -16,7 +19,7 @@ func runCommand(name string, stdout, stderr io.Writer, arg ...string) (found boo
 		cmd.Stderr = stderr
 
 		if err = cmd.Run(); err != nil {
-			return false, fmt.Errorf("runnning command %v: %w", name, err)
+			return true, fmt.Errorf("runnning command %v: %w: %w", name, ErrExternalCommand, err)
 		}
 		return true, nil
 	}

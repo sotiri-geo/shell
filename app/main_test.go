@@ -56,6 +56,7 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 			t.Errorf("file = %q, want empty", got)
 		}
 	})
+	// TODO:Writes stdout to file and stderr to console
 }
 
 func TestRunRecoversFrom(t *testing.T) {
@@ -230,6 +231,20 @@ func TestRunDispatchesCommands(t *testing.T) {
 		// THEN its stdout appears after the prompt
 		if want := "$ external\n"; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
+	})
+
+	t.Run("ContinuesAfterInvalidExternalCommand", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+
+		stdout, stderr := mustRunShell(t, "ls /nonexistant")
+
+		if wantOut := "$ error: executing command: runnning command ls: external command: exit status 2\n$ "; stdout != wantOut {
+			t.Errorf("stdout = %q, want %q", stdout, wantOut)
+		}
+
+		if wantErr := "ls: cannot access '/nonexistant': No such file or directory\n"; stderr != wantErr {
+			t.Errorf("stderr = %q, want %q", stderr, wantErr)
 		}
 	})
 }
