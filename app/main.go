@@ -24,8 +24,9 @@ func init() {
 }
 
 // execute parses a line and dispatches the requested command.
-// It returns errExit to signal a normal shell exit.
-func execute(line string, out io.Writer) error {
+// It accepts both a writer to stdout and stderr. It returns errExit
+// to signal a normal shell exit.
+func execute(line string, stdout, stderr io.Writer) error {
 	cmd, r, err := ParseLine(line)
 	if err != nil {
 		return err
@@ -33,21 +34,21 @@ func execute(line string, out io.Writer) error {
 	// This point inspect if a redirect is returned and write stdout to file
 	if r != nil {
 		f, err := os.Create(r.file)
-		defer f.Close()
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrRedirect, err)
 		}
-		out = f
+		defer f.Close()
+		stdout = f
 	}
 
 	if builtinCmd, found := builtinByID[cmd.Name]; found {
-		err = builtinCmd(cmd.Args, out)
+		err = builtinCmd(cmd.Args, stdout)
 		return err
 	}
-	found, err := runCommand(cmd.Name, out, cmd.Args...)
+	found, err := runCommand(cmd.Name, stdout, stderr, cmd.Args...)
 
 	if !found {
-		fmt.Fprintf(out, "%v: command not found\n", strings.TrimSpace(cmd.Name))
+		fmt.Fprintf(stderr, "%v: command not found\n", strings.TrimSpace(cmd.Name))
 		return nil
 	}
 
@@ -59,19 +60,19 @@ func execute(line string, out io.Writer) error {
 
 // run will read from in and write to out. We accept both the io.Reader and io.Writer interfaces
 // for this as it means the dependecy injection allows swapping values making testing easier.
-func run(in io.Reader, out io.Writer) error {
+func run(in io.Reader, stdout, stderr io.Writer) error {
 	reader := bufio.NewReader(in)
 	for {
 		// Routes the prompt through the out (writer)
-		if _, err := fmt.Fprint(out, "$ "); err != nil {
-			fmt.Fprintf(out, "prompt error: %v", err)
+		if _, err := fmt.Fprint(stdout, "$ "); err != nil {
+			fmt.Fprintf(stdout, "prompt error: %v", err)
 		}
 
 		// Will block until user enters input and presses enter
 		line, err := reader.ReadString('\n')
 
 		if err != nil && err != io.EOF {
-			fmt.Fprintf(out, "reading input: %s", err)
+			fmt.Fprintf(stdout, "reading input: %s", err)
 			return err
 		}
 		// Early return if we reach EOF and no more bytes to read
@@ -86,7 +87,7 @@ func run(in io.Reader, out io.Writer) error {
 		if len(line) == 0 {
 			continue
 		}
-		execErr := execute(line, out)
+		execErr := execute(line, stdout, stderr)
 
 		// Exit signal by user
 		if errors.Is(execErr, errExit) {
@@ -95,7 +96,7 @@ func run(in io.Reader, out io.Writer) error {
 
 		// Recoverable errors
 		if errors.Is(execErr, ErrSyntax) || errors.Is(execErr, ErrRedirect) {
-			if _, writeErr := fmt.Fprintf(out, "error: %v\n", execErr); writeErr != nil {
+			if _, writeErr := fmt.Fprintf(stdout, "error: %v\n", execErr); writeErr != nil {
 				return writeErr
 			}
 			continue
@@ -114,7 +115,7 @@ func run(in io.Reader, out io.Writer) error {
 
 func main() {
 	// We need to create the loop phase of this execution
-	if err := run(os.Stdin, os.Stdout); err != nil {
+	if err := run(os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintf(os.Stderr, "running shell program: %v\n", err)
 		// Exit with non-zero status code to indicate failure
 		os.Exit(1)

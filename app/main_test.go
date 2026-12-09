@@ -8,22 +8,22 @@ import (
 	"testing"
 )
 
-func TestExecuteWithRedirectOperator(t *testing.T) {
-	t.Run("ShouldWriteToFile", func(t *testing.T) {
+func TestStandardOutRedirectOperator(t *testing.T) {
+	t.Run("ShouldStdOutWriteToFile", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Chdir(dir)
-		var output bytes.Buffer
+		var stdout, stderr bytes.Buffer
 		// GIVEN an input line cmd with redirect operator > and file f1 that does not exist
-		input := "echo hello > output.txt"
+		input := "echo hello > stdout.txt"
 
 		// WHEN executing line
-		err := execute(input, &output)
+		err := execute(input, &stdout, &stderr)
 		// THEN file is created and stdout is written to f1
 		if err != nil {
 			t.Fatalf("should not error: %v", err)
 		}
 
-		got, err := os.ReadFile("output.txt")
+		got, err := os.ReadFile("stdout.txt")
 		want := "hello\n"
 
 		if err != nil {
@@ -33,6 +33,27 @@ func TestExecuteWithRedirectOperator(t *testing.T) {
 		// Check the content
 		if string(got) != want {
 			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("IgnoresWritingStdErrToFile", func(t *testing.T) {
+		// GIVEN an a command not found input with > file f1
+		t.Chdir(t.TempDir())
+		t.Setenv("PATH", t.TempDir())
+		input := "unknown hello > stdout.txt"
+		var stdout, stderr bytes.Buffer
+
+		// WHEN executing
+		err := execute(input, &stdout, &stderr)
+		// THEN file f1 is created with no data
+		if err != nil {
+			t.Fatalf("file should exist: %v", err)
+		}
+
+		got, err := os.ReadFile("stdout.txt")
+
+		if len(got) != 0 {
+			t.Errorf("file = %q, want empty", got)
 		}
 	})
 }
@@ -48,11 +69,19 @@ func TestRunRecoversFrom(t *testing.T) {
 
 func TestRunPassesParsedArgumentsToEcho(t *testing.T) {
 	t.Run("JoinsFragmentsAroundEmptyQuotes", func(t *testing.T) {
-		assertRunOutput(t, "echo hello''world\n", "$ helloworld\n$ ")
+		stdout, _ := mustRunShell(t, "echo hello''world\n")
+
+		if want := "$ helloworld\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("PreservesSpacesInsideSingleQuotes", func(t *testing.T) {
-		assertRunOutput(t, "echo 'hello   world'\n", "$ hello   world\n$ ")
+		stdout, _ := mustRunShell(t, "echo 'hello   world'\n")
+
+		if want := "$ hello   world\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 }
 
@@ -61,32 +90,57 @@ func TestExecutePreservesExternalArgumentBoundaries(t *testing.T) {
 	writeFixture(t, dir, "print_args", "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n", 0o755)
 	t.Setenv("PATH", dir)
 
-	var output bytes.Buffer
-	err := execute("print_args 'x y' z", &output)
+	var stdout, stderr bytes.Buffer
+	err := execute("print_args 'x y' z", &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if got, want := output.String(), "<x y>\n<z>\n"; got != want {
-		t.Errorf("output = %q, want %q", got, want)
+	if got, want := stdout.String(), "<x y>\n<z>\n"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
 	}
 }
 
 func TestRunDispatchesCommands(t *testing.T) {
 	t.Run("DispatchesEcho", func(t *testing.T) {
-		assertRunOutput(t, "echo Hello World\n", "$ Hello World\n$ ")
+		stdout, _ := mustRunShell(t, "echo Hello World\n")
+
+		if want := "$ Hello World\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("DispatchesType", func(t *testing.T) {
-		assertRunOutput(t, "type echo\n", "$ echo is a shell builtin\n$ ")
+		stdout, _ := mustRunShell(t, "type echo\n")
+
+		if want := "$ echo is a shell builtin\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("TypeReportsEachArgument", func(t *testing.T) {
-		assertRunOutput(t, "type echo type", "$ echo is a shell builtin\ntype is a shell builtin\n")
+		stdout, _ := mustRunShell(t, "type echo type")
+
+		if want := "$ echo is a shell builtin\ntype is a shell builtin\n"; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("ReportsUnknownCommand", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
-		assertRunOutput(t, "invalid_command\n", "$ invalid_command: command not found\n$ ")
+		// We are not writing the prompt to stderr so ignore from check
+		stdout, stderr := mustRunShell(t, "invalid_command\n")
+
+		// Two empty prompts: First is the invalid command not written to stdout
+		// second empty is the REPL doing the second loop
+		if stdout != "$ $ " {
+			t.Fatalf("stdout should be empty: got %q", stdout)
+		}
+
+		want := "invalid_command: command not found\n"
+
+		if stderr != want {
+			t.Errorf("got %q, want %q", stderr, want)
+		}
 	})
 
 	t.Run("DispatchesBuiltinPwd", func(t *testing.T) {
@@ -96,8 +150,12 @@ func TestRunDispatchesCommands(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
 
 		// WHEN we execute pwd
+		stdout, _ := mustRunShell(t, "pwd\n")
+
 		// THEN the builtin prints the working directory
-		assertRunOutput(t, "pwd\n", "$ "+dir+"\n$ ")
+		if want := "$ " + dir + "\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("PrefersBuiltinPwdOverExternalCommand", func(t *testing.T) {
@@ -109,8 +167,12 @@ func TestRunDispatchesCommands(t *testing.T) {
 		t.Setenv("PATH", binDir)
 
 		// WHEN we execute pwd
+		stdout, _ := mustRunShell(t, "pwd\n")
+
 		// THEN the builtin prints the working directory
-		assertRunOutput(t, "pwd\n", "$ "+dir+"\n$ ")
+		if want := "$ " + dir + "\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("CdPrintsNoOutputOnSuccess", func(t *testing.T) {
@@ -119,8 +181,12 @@ func TestRunDispatchesCommands(t *testing.T) {
 		t.Chdir(t.TempDir())
 
 		// WHEN we execute cd with the absolute path
+		stdout, _ := mustRunShell(t, "cd '"+targetDir+"'\n")
+
 		// THEN the shell prints only the prompts
-		assertRunOutput(t, "cd '"+targetDir+"'\n", "$ $ ")
+		if want := "$ $ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("PwdPrintsDirectoryAfterCd", func(t *testing.T) {
@@ -129,8 +195,12 @@ func TestRunDispatchesCommands(t *testing.T) {
 		t.Chdir(t.TempDir())
 
 		// WHEN we execute cd followed by pwd
+		stdout, _ := mustRunShell(t, "cd '"+targetDir+"'\n pwd\n")
+
 		// THEN pwd prints the new working directory
-		assertRunOutput(t, "cd '"+targetDir+"'\n pwd\n", "$ $ "+targetDir+"\n$ ")
+		if want := "$ $ " + targetDir + "\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("CdReportsMissingDirectory", func(t *testing.T) {
@@ -140,8 +210,12 @@ func TestRunDispatchesCommands(t *testing.T) {
 		missingDir := filepath.Join(startDir, "missing")
 
 		// WHEN we execute cd with the missing path
+		stdout, _ := mustRunShell(t, "cd '"+missingDir+"'\n")
+
 		// THEN the shell reports that the directory does not exist
-		assertRunOutput(t, "cd '"+missingDir+"'\n", "$ cd: "+missingDir+": No such file or directory\n$ ")
+		if want := "$ cd: " + missingDir + ": No such file or directory\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 
 	t.Run("RunsExternalCommand", func(t *testing.T) {
@@ -151,8 +225,12 @@ func TestRunDispatchesCommands(t *testing.T) {
 		t.Setenv("PATH", dir)
 
 		// WHEN we run the external command
-		// THEN its output appears after the prompt
-		assertRunOutput(t, "print_message hello", "$ external\n")
+		stdout, _ := mustRunShell(t, "print_message hello")
+
+		// THEN its stdout appears after the prompt
+		if want := "$ external\n"; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
 	})
 }
 
@@ -218,19 +296,22 @@ func TestRun(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assertRunOutput(t, tc.input, tc.want)
+			stdout, _ := mustRunShell(t, tc.input)
+
+			if stdout != tc.want {
+				t.Errorf("run(%q) stdout = %q, want %q", tc.input, stdout, tc.want)
+			}
 		})
 	}
 }
 
-func assertRunOutput(t *testing.T, input, want string) {
+func mustRunShell(t *testing.T, input string) (stdout, stderr string) {
 	t.Helper()
 
-	var output bytes.Buffer
-	if err := run(strings.NewReader(input), &output); err != nil {
+	var o, e bytes.Buffer
+	if err := run(strings.NewReader(input), &o, &e); err != nil {
 		t.Fatalf("run(%q): %v", input, err)
 	}
-	if got := output.String(); got != want {
-		t.Errorf("run(%q) output = %q, want %q", input, got, want)
-	}
+
+	return o.String(), e.String()
 }

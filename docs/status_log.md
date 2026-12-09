@@ -621,6 +621,7 @@ Also, the output.txt is still created here but nothing is persisted because stan
 * Add a small test on the boundary of ParseLine to return a Redirect if exists
 * Quick end to end on a simple > out pipe - Test around the execute can redirect - Creates a file and writes to it
 * Close the redirect file with `defer f.Close()` where it is opened in `execute()`. It currently leaks a descriptor per redirect.
+* A failed open (`echo hi > /no/such/dir/f`) exits the shell because `run()` returns any non-`ErrSyntax` error. Add a recoverable error (e.g. `ErrRedirect`), print it and continue. Failing test first.
 
 ## TODO 
 
@@ -628,7 +629,6 @@ Responsibility split is right: the parser describes the redirect (data only), `e
 
 **Correctness (fix first)**
 
-* A failed open (`echo hi > /no/such/dir/f`) exits the shell because `run()` returns any non-`ErrSyntax` error. Add a recoverable error (e.g. `ErrRedirect`), print it and continue. Failing test first.
 * "command not found" is written to `out`, so it lands in the file. It should go to stderr. `execute` will need separate stdout and stderr writers (ties into the `2>` stage).
 * Parser can't tell an operator from a quoted literal. `echo ">" out.txt` should print `> out.txt` and create no file. The tokenizer owns quoting, so it should recognise `>` (typed tokens: Word / Operator).
 * `ParseLine` edge cases:
