@@ -42,6 +42,50 @@ func TestParseLineWithRedirects(t *testing.T) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
+	t.Run("RejectsOperatorWithNoFile", func(t *testing.T) {
+		// GIVEN an input line with > as last character
+		input := "echo hello >"
+		// WHEN parsing input
+		_, err := ParseLine(input)
+		// THEN raises an ErrSyntax
+		if !errors.Is(err, ErrNoFileDefined) {
+			t.Errorf("incorrect err: %v", err)
+		}
+	})
+	t.Run("ReturnsWithExplictStdOutputOperator", func(t *testing.T) {
+		input := "echo hello 1> output.txt"
+		want := Command{
+			Name:      "echo",
+			Args:      []string{"hello"},
+			Redirects: []Redirect{{FD: 1, Path: "output.txt"}},
+		}
+
+		got, err := ParseLine(input)
+		if err != nil {
+			t.Fatalf("should not fail: %v", err)
+		}
+
+		if !reflect.DeepEqual(want, got) {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+	})
+	t.Run("AppendsToArgsAfterFilename", func(t *testing.T) {
+		input := "echo hello > output.txt again"
+		want := Command{
+			Name:      "echo",
+			Args:      []string{"hello", "again"},
+			Redirects: []Redirect{{FD: 1, Path: "output.txt"}},
+		}
+
+		got, err := ParseLine(input)
+		if err != nil {
+			t.Fatalf("should not fail: %v", err)
+		}
+
+		if !reflect.DeepEqual(want, got) {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+	})
 }
 
 func TestParseLine(t *testing.T) {

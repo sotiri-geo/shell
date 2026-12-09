@@ -14,15 +14,17 @@ var (
 	ErrEmptyCommand        = errors.New("empty input provided")
 	ErrSyntax              = errors.New("illegal syntax provided")
 	ErrRedirect            = errors.New("cannot redirect")
+	ErrNoFileDefined       = errors.New("no file defined")
 )
 
 const (
-	SingleQuote = '\''
-	DoubleQuote = '"'
-	WhiteSpace  = ' '
-	Backslash   = '\\'
-	DollarSign  = '$'
-	Backtick    = '`'
+	SingleQuote    = '\''
+	DoubleQuote    = '"'
+	WhiteSpace     = ' '
+	Backslash      = '\\'
+	DollarSign     = '$'
+	Backtick       = '`'
+	RedirectStdOut = "1>"
 )
 
 type TokenKind int
@@ -156,6 +158,26 @@ func (t *tokenizer) skipSpaces() {
 	}
 }
 
+func (t *tokenizer) readRedirects(char byte) (found bool) {
+	if char == '1' && !t.eof() && t.input[t.pos+1] == '>' {
+		// rollback to persisting
+		t.flushWord()
+		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
+		t.advance()
+		t.advance()
+
+		return true
+	}
+	if char == '>' {
+		// Identify Operator then file
+		t.flushWord()
+		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
+		t.advance()
+		return true
+	}
+	return false
+}
+
 func (t *tokenizer) tokenize() ([]Token, error) {
 	var err error
 	for char, found := t.peek(); found; char, found = t.peek() {
@@ -170,12 +192,7 @@ func (t *tokenizer) tokenize() ([]Token, error) {
 			t.flushWord()
 			t.skipSpaces()
 		default:
-			// ordinary chars
-			if char == '>' {
-				// Identify Operator then file
-				t.flushWord()
-				t.args = append(t.args, Token{Value: ">", Kind: Operator})
-				t.advance()
+			if found := t.readRedirects(char); found {
 				continue
 			}
 			t.word.WriteByte(char)
@@ -244,7 +261,7 @@ func NewCommand(tokens []Token) (Command, error) {
 				redirects = []Redirect{{FD: 1, Path: tokens[i].Value}}
 				continue
 			}
-			return Command{}, fmt.Errorf("%w: no filename to redirct", ErrSyntax)
+			return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrNoFileDefined)
 		}
 		args = append(args, tokens[i].Value)
 	}

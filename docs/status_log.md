@@ -623,6 +623,7 @@ Also, the output.txt is still created here but nothing is persisted because stan
 * Close the redirect file with `defer f.Close()` where it is opened in `execute()`. It currently leaks a descriptor per redirect.
 * A failed open (`echo hi > /no/such/dir/f`) exits the shell because `run()` returns any non-`ErrSyntax` error. Add a recoverable error (e.g. `ErrRedirect`), print it and continue. Failing test first.
 * "command not found" is written to `out`, so it lands in the file. It should go to stderr. `execute` will need separate stdout and stderr writers (ties into the `2>` stage).
+* Move redirects into `Command{Name, Args, Redirects []Redirect}` instead of a third return value from `ParseLine`. Stdout and stderr redirects can appear together, and the `_` I had to add in `TestParseLine` is a smell.
 
 ## TODO 
 
@@ -654,7 +655,6 @@ Responsibility split is right: the parser describes the redirect (data only), `e
 
 **Design**
 
-* Move redirects into `Command{Name, Args, Redirects []Redirect}` instead of a third return value from `ParseLine`. Stdout and stderr redirects can appear together, and the `_` I had to add in `TestParseLine` is a smell.
 * `Redirect{FD int, Path string, Append bool}`: parse the operator into meaning so the executor never compares `">"`. Fix the `fileDiscriptor` typo, export the fields (avoids `cmp.AllowUnexported`) and use struct literals in tests instead of `NewRedirect`.
 * Handler: `openRedirect(r Redirect) (io.WriteCloser, error)`, tested in isolation with `t.TempDir()`:
   * creates a new file
