@@ -554,3 +554,110 @@ zsh: command not found: echo
 * `exit` has to signal the loop to stop. Usual trick is a sentinel error (`errExit`). Change the design so that we don't return a boolean check `shouldExit` rather, the sentinel error `errExit` is checked during the REPL for an early exit. This makes the upstream handler in
   execute() not resposible for knowing when to signal an early exit, and allows the run() to check for sentinel. This reduces the number of values execute() returns to just a single error value rather than (shouldExit, err).
 
+## 08-12-26
+
+## Completed 
+
+## Context - the `>` Operator 
+
+This section covers redirecting a command output to file - specifically a commands "standard output" aka stdout.
+
+The `>` operator redirecctst the standard output of a command to a file. The `>` normally appears in the terminal and not written to the file. If the file doesn't exist, it is created. If it does exist then it is overwritten.
+
+### Example: Piping out hello to file 
+
+```shell
+$ echo hello > output.txt
+$ cat output.txt
+hello
+```
+
+**File descriptor notation**
+
+In unix:
+
+* Standard output is identified as `1`
+* Standard error is identified as `2`
+
+So we could more explictly write:
+
+```shell
+$ echo hello 1> output.txt
+```
+
+But redirecting standard output is so common the shell allows you to omit `1` and just write `>`.
+
+Note: The `>` operator does not redirect standard error - This is discussed later.
+
+```sh
+$ cat nonexistent > output.txt
+cat: nonexistent: No such file or directory
+$ cat output.txt
+$ 
+```
+
+Also, the output.txt is still created here but nothing is persisted because standard out is empty. The error message apprears in the terminal only.
+
+## Contract 
+
+* When an input line contains an operator `>` followed by a filename - the content of standard output is written to a new file if the file doesn't exist or overwritten if it does.
+* Any content that is not standard output such as standard error is written to the terminal and not written to file.
+* If there is no file defined to the right of the operator - ErrNoFileDefined
+* Using the file descriptor `1>` or `>` should execute identical behaviour
+
+
+## Personal Investigation
+
+* All our builtin/external handlers accept a writer that we write to
+* We initially pass run(os.Stdin, os.Stdout) so we already pass in a writer that writes to stdout.
+* A potential way would be to intercept whats been written when we see a redirect operator `>` and write directly to the proposed file.
+* Question: how should we extend the current data structures to support it. If we add this to Command{} is the redirect operator part of the commands responsibility? - No once execute has returned it should tell run where to write to. Means that execute needs to return this information.
+    * That should be the boundary we test - extending execute
+* Whatever design we go with, the ParseLine(line) needs to return a redirect which should hold some state such as fileDescriptor, operator and file.
+
+## 09-12-12
+
+* Quick investigation as to how to data structure of the parsed command might look like when extending to redirect operators
+* Add a small test on the boundary of ParseLine to return a Redirect if exists
+* Quick end to end on a simple > out pipe - Test around the execute can redirect - Creates a file and writes to it
+* Close the redirect file with `defer f.Close()` where it is opened in `execute()`. It currently leaks a descriptor per redirect.
+
+## TODO 
+
+Responsibility split is right: the parser describes the redirect (data only), `execute` opens the file, builtins only see an `io.Writer`.
+
+**Correctness (fix first)**
+
+* A failed open (`echo hi > /no/such/dir/f`) exits the shell because `run()` returns any non-`ErrSyntax` error. Add a recoverable error (e.g. `ErrRedirect`), print it and continue. Failing test first.
+* "command not found" is written to `out`, so it lands in the file. It should go to stderr. `execute` will need separate stdout and stderr writers (ties into the `2>` stage).
+* Parser can't tell an operator from a quoted literal. `echo ">" out.txt` should print `> out.txt` and create no file. The tokenizer owns quoting, so it should recognise `>` (typed tokens: Word / Operator).
+* `ParseLine` edge cases:
+  * `echo hi 1> f` leaves `1>` as an arg
+  * `echo >` should return `ErrNoFileDefined` (wrapped in `ErrSyntax`)
+  * redirect not at the end of the line (`echo hi > f world`)
+* Pre-existing, check: `runCommand` errors on a non-zero exit and `run()` treats that as fatal. Try `ls /nonexistent`.
+
+**Design**
+
+* Move redirects into `Command{Name, Args, Redirects []Redirect}` instead of a third return value from `ParseLine`. Stdout and stderr redirects can appear together, and the `_` I had to add in `TestParseLine` is a smell.
+* `Redirect{FD int, Path string, Append bool}`: parse the operator into meaning so the executor never compares `">"`. Fix the `fileDiscriptor` typo, export the fields (avoids `cmp.AllowUnexported`) and use struct literals in tests instead of `NewRedirect`.
+* Handler: `openRedirect(r Redirect) (io.WriteCloser, error)`, tested in isolation with `t.TempDir()`:
+  * creates a new file
+  * truncates an existing file
+  * errors on a missing directory
+  * command does not run if the open fails
+
+**Tests to add at the boundary**
+
+* `output` buffer is empty after a redirect (nothing leaks to the terminal)
+* `>` overwrites an existing file
+* builtin and external commands both redirect
+* `echo ">" out.txt` (currently failing)
+* `echo >` returns `ErrSyntax`
+
+**Questions to carry forward**
+
+* What does the tokenizer know that the parser has lost?
+* When the open fails, what state is the shell in and what does the user see?
+
+**Suggested order:** failing test for quoted `">"`, then the `Redirects []Redirect` refactor, then `openRedirect`.

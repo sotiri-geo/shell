@@ -2,10 +2,40 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestExecuteWithRedirectOperator(t *testing.T) {
+	t.Run("ShouldWriteToFile", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		var output bytes.Buffer
+		// GIVEN an input line cmd with redirect operator > and file f1 that does not exist
+		input := "echo hello > output.txt"
+
+		// WHEN executing line
+		err := execute(input, &output)
+		// THEN file is created and stdout is written to f1
+		if err != nil {
+			t.Fatalf("should not error: %v", err)
+		}
+
+		got, err := os.ReadFile("output.txt")
+		want := "hello\n"
+
+		if err != nil {
+			t.Fatalf("could not open file: %v", err)
+		}
+
+		// Check the content
+		if string(got) != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+}
 
 func TestRunPassesParsedArgumentsToEcho(t *testing.T) {
 	t.Run("JoinsFragmentsAroundEmptyQuotes", func(t *testing.T) {

@@ -24,6 +24,16 @@ const (
 	Backtick    = '`'
 )
 
+type Redirect struct {
+	fileDiscriptor int
+	operator       string
+	file           string
+}
+
+func NewRedirect(fileDiscriptor int, operator, file string) *Redirect {
+	return &Redirect{fileDiscriptor, operator, file}
+}
+
 type tokenizer struct {
 	input            string
 	pos              int
@@ -185,14 +195,14 @@ type Command struct {
 	// TODO: extend to identify builtins
 }
 
-func ParseLine(line string) (Command, error) {
+func ParseLine(line string) (Command, *Redirect, error) {
 	tokens, err := tokenizeLine(line)
 	// Every error returned here describes an invalid input on the current line
 	if err != nil {
-		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, err)
+		return Command{}, nil, fmt.Errorf("%w: %w", ErrSyntax, err)
 	}
 	if len(tokens) == 0 {
-		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
+		return Command{}, nil, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
 	}
 
 	cmd := Command{
@@ -200,5 +210,13 @@ func ParseLine(line string) (Command, error) {
 		Args: tokens[1:],
 	}
 
-	return cmd, nil
+	// We will need to make this more robust - but identifying the second to last token as the operator and last token as file
+	if len(tokens) > 2 && tokens[len(tokens)-2] == ">" {
+		r := NewRedirect(1, tokens[len(tokens)-2], tokens[len(tokens)-1])
+		// We do not want to keep the pipe operator in the args
+		cmd.Args = tokens[1 : len(tokens)-2]
+		return cmd, r, nil
+	}
+
+	return cmd, nil, nil
 }

@@ -26,9 +26,22 @@ func init() {
 // execute parses a line and dispatches the requested command.
 // It returns errExit to signal a normal shell exit.
 func execute(line string, out io.Writer) error {
-	cmd, err := ParseLine(line)
+	cmd, r, err := ParseLine(line)
 	if err != nil {
 		return err
+	}
+	// This point inspect if a redirect is returned and write stdout to file
+	// This is where the interception happens (TODO)
+	if r != nil {
+		// Redirect for now assume stdout
+		// Assume redirect operator is > for now which by the contract creates a new
+		// file each time and overwrites the content
+		f, err := os.Create(r.file)
+		defer f.Close()
+		if err != nil {
+			return err
+		}
+		out = f
 	}
 
 	if builtinCmd, found := builtinByID[cmd.Name]; found {

@@ -2,9 +2,26 @@ package main
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 )
+
+func TestParseLineWithRedirects(t *testing.T) {
+	t.Run("ReturnsStandardOuputRedirectWithFilename", func(t *testing.T) {
+		input := "echo hello > output.txt"
+		want := NewRedirect(1, ">", "output.txt")
+
+		_, got, err := ParseLine(input)
+		if err != nil {
+			t.Fatalf("should not fail: %v", err)
+		}
+
+		if !reflect.DeepEqual(want, got) {
+			t.Errorf("mismatch redircets: got %+v, want %+v", got, want)
+		}
+	})
+}
 
 func TestParseLine(t *testing.T) {
 	testCases := []struct {
@@ -32,7 +49,7 @@ func TestParseLine(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := ParseLine(tc.input)
+			got, _, err := ParseLine(tc.input)
 			if err != nil {
 				t.Fatalf("should not error: %v", err)
 			}

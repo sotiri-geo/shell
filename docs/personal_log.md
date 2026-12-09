@@ -242,3 +242,20 @@ The declaration starts builtinByID as a nil map. Then init() assigns the map lit
 That timing explains why this solves your error. In your original declaration, Go checks the initializer and sees builtinByID → handleType → builtinByID. Moving the assignment into init() takes it out of package-variable initialization. The runtime relationship still makes sense. The registry stores handleType, and handleType reads the registry when someone runs type. 
 
 When to use it: For a small predictable setup with no side effects. Static registry mapping fits well. If setup needs a different configuration/can fail, then a separate function that can easily be tested in isolation for its lifecycle is recommended.
+
+
+## Extending the design - Making the difficult to change designs first - Operators
+
+
+**When something is a codesmell**
+
+Signal: adding a third return value forced got, _, err := into your existing TestParseLine. When a change makes unrelated callers ignore something, the data usually belongs in an existing struct.
+
+
+**Principles to follow**
+
+- Decide the expensive-to-change things first. The ParseLine signature, Command and execute's writer parameters touch every test. The handler internals touch one function. Spend your design time on the first group.
+- Look one step ahead without building it. You know >> and 2> are coming, so choose representations that don't force a rewrite (FD, Append, a slice). Don't implement them yet.
+- Sort errors into `fatal` and `recoverable` early. Redirect failure is a new recoverable case. Note that runCommand already returns an error on a non-zero exit, which run treats as fatal. Check that against ls /nonexistent.
+- Parse, don't re-check later. Resolve the raw syntax in the parser so the executor never has to look at ">".
+- The test you can't write is feedback. The quoted ">" case is awkward only because the tokenizer discards information.
