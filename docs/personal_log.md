@@ -261,3 +261,8 @@ Signal: adding a third return value forced got, _, err := into your existing Tes
 - Sort errors into `fatal` and `recoverable` early. Redirect failure is a new recoverable case. Note that runCommand already returns an error on a non-zero exit, which run treats as fatal. Check that against ls /nonexistent.
 - Parse, don't re-check later. Resolve the raw syntax in the parser so the executor never has to look at ">".
 - The test you can't write is feedback. The quoted ">" case is awkward only because the tokenizer discards information.
+
+
+**Tokenising**
+
+Tip: Keep the tokenizer basic/dumb. It should only know if something is either a WORD or an OPERATOR type. Let the parser decide if the word is a File based on the WORD positioning i.e. after an OPERATOR. This keeps your tokenizer simple.

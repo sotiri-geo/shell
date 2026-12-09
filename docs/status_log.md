@@ -622,14 +622,29 @@ Also, the output.txt is still created here but nothing is persisted because stan
 * Quick end to end on a simple > out pipe - Test around the execute can redirect - Creates a file and writes to it
 * Close the redirect file with `defer f.Close()` where it is opened in `execute()`. It currently leaks a descriptor per redirect.
 * A failed open (`echo hi > /no/such/dir/f`) exits the shell because `run()` returns any non-`ErrSyntax` error. Add a recoverable error (e.g. `ErrRedirect`), print it and continue. Failing test first.
+* "command not found" is written to `out`, so it lands in the file. It should go to stderr. `execute` will need separate stdout and stderr writers (ties into the `2>` stage).
 
 ## TODO 
+
+* Currently we have an issue in that the parser can't identify the difference between a quoted literal of ">" and > redirect operator.
+    * Add tests for various edge cases
+* We also have the issue that `cmd, _, err := ParseLine(...)` where we have to silence the `Redirect` struct to not break existing tests that don't depend on a `Redirect` i.e. in `TestParseLine`. This is a codesmell for the design, and normally when a change forces unrelated callers to ignore the newly returned value, its usually an indicator that data usually belongs in the existing struct.
+* Be mindful that we will need to handle multiple operators for a given input line, so lets bake that into the design from now in order to minimise the blast radius later on.
+* We will need a handler `openRedirect` which will redirect stdout or stderr to the target file. Test this such that it both writes to the file and not to the other buffers.
+
+Tests to add at the boundary:
+* `output` buffer is empty after a redirect (nothing leaks to the terminal)
+* `>` overwrites an existing file
+* builtin and external commands both redirect
+* `echo ">" out.txt` (currently failing)
+* `echo >` returns `ErrSyntax`
+
+
 
 Responsibility split is right: the parser describes the redirect (data only), `execute` opens the file, builtins only see an `io.Writer`.
 
 **Correctness (fix first)**
 
-* "command not found" is written to `out`, so it lands in the file. It should go to stderr. `execute` will need separate stdout and stderr writers (ties into the `2>` stage).
 * Parser can't tell an operator from a quoted literal. `echo ">" out.txt` should print `> out.txt` and create no file. The tokenizer owns quoting, so it should recognise `>` (typed tokens: Word / Operator).
 * `ParseLine` edge cases:
   * `echo hi 1> f` leaves `1>` as an arg
@@ -646,14 +661,6 @@ Responsibility split is right: the parser describes the redirect (data only), `e
   * truncates an existing file
   * errors on a missing directory
   * command does not run if the open fails
-
-**Tests to add at the boundary**
-
-* `output` buffer is empty after a redirect (nothing leaks to the terminal)
-* `>` overwrites an existing file
-* builtin and external commands both redirect
-* `echo ">" out.txt` (currently failing)
-* `echo >` returns `ErrSyntax`
 
 **Questions to carry forward**
 

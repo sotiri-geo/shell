@@ -25,21 +25,35 @@ const (
 	Backtick    = '`'
 )
 
-type Redirect struct {
-	fileDiscriptor int
-	operator       string
-	file           string
+type TokenKind int
+
+func (t TokenKind) String() string {
+	switch t {
+	case Word:
+		return "Word"
+	case Operator:
+		return "Operator"
+	default:
+		return "Unknown"
+	}
 }
 
-func NewRedirect(fileDiscriptor int, operator, file string) *Redirect {
-	return &Redirect{fileDiscriptor, operator, file}
+const (
+	_ TokenKind = iota
+	Word
+	Operator
+)
+
+type Token struct {
+	Value string
+	Kind  TokenKind
 }
 
 type tokenizer struct {
 	input            string
 	pos              int
 	word             strings.Builder
-	args             []string
+	args             []Token
 	backslashEscapes map[byte]bool
 }
 
@@ -131,7 +145,7 @@ func (t *tokenizer) readEscape() error {
 
 func (t *tokenizer) flushWord() {
 	if t.word.Len() > 0 {
-		t.args = append(t.args, t.word.String())
+		t.args = append(t.args, Token{Value: t.word.String(), Kind: Word})
 		t.word.Reset()
 	}
 }
@@ -142,7 +156,7 @@ func (t *tokenizer) skipSpaces() {
 	}
 }
 
-func (t *tokenizer) tokenize() ([]string, error) {
+func (t *tokenizer) tokenize() ([]Token, error) {
 	var err error
 	for char, found := t.peek(); found; char, found = t.peek() {
 		switch char {
@@ -157,6 +171,13 @@ func (t *tokenizer) tokenize() ([]string, error) {
 			t.skipSpaces()
 		default:
 			// ordinary chars
+			if char == '>' {
+				// Identify Operator then file
+				t.flushWord()
+				t.args = append(t.args, Token{Value: ">", Kind: Operator})
+				t.advance()
+				continue
+			}
 			t.word.WriteByte(char)
 			t.advance()
 		}
@@ -167,7 +188,7 @@ func (t *tokenizer) tokenize() ([]string, error) {
 	}
 
 	if t.word.Len() > 0 {
-		t.args = append(t.args, t.word.String())
+		t.args = append(t.args, Token{Value: t.word.String(), Kind: Word})
 		t.word.Reset()
 	}
 
@@ -184,40 +205,58 @@ func NewTokenizer(args string) *tokenizer {
 	return &tokenizer{input: args, backslashEscapes: backslashEscapes}
 }
 
-func tokenizeLine(args string) ([]string, error) {
+func tokenizeLine(args string) ([]Token, error) {
 	t := NewTokenizer(args)
 
 	return t.tokenize()
 }
 
-type Command struct {
-	Name string
-	Args []string
-	// TODO: extend to identify builtins
+type Redirect struct {
+	// FD is file descriptor: i.e. 1 is stdout and 2 is stderr
+	FD     int
+	Path   string
+	Append bool
 }
 
-func ParseLine(line string) (Command, *Redirect, error) {
+type Command struct {
+	Name      string
+	Args      []string
+	Redirects []Redirect
+}
+
+func NewCommand(tokens []Token) (Command, error) {
+	if len(tokens) == 0 {
+		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
+	}
+
+	name := tokens[0]
+
+	args := make([]string, 0, len(tokens))
+	// Only two types of redirect operators
+	var redirects []Redirect
+
+	// First WORD is reserved as cmd
+	for i := 1; i < len(tokens); i++ {
+		// Create Redirect, the next WORD is the filename
+		if tokens[i].Kind == Operator {
+			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
+				i++
+				redirects = []Redirect{{FD: 1, Path: tokens[i].Value}}
+				continue
+			}
+			return Command{}, fmt.Errorf("%w: no filename to redirct", ErrSyntax)
+		}
+		args = append(args, tokens[i].Value)
+	}
+
+	return Command{Name: name.Value, Args: args, Redirects: redirects}, nil
+}
+
+func ParseLine(line string) (Command, error) {
 	tokens, err := tokenizeLine(line)
 	// Every error returned here describes an invalid input on the current line
 	if err != nil {
-		return Command{}, nil, fmt.Errorf("%w: %w", ErrSyntax, err)
+		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, err)
 	}
-	if len(tokens) == 0 {
-		return Command{}, nil, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
-	}
-
-	cmd := Command{
-		Name: tokens[0],
-		Args: tokens[1:],
-	}
-
-	// We will need to make this more robust - but identifying the second to last token as the operator and last token as file
-	if len(tokens) > 2 && tokens[len(tokens)-2] == ">" {
-		r := NewRedirect(1, tokens[len(tokens)-2], tokens[len(tokens)-1])
-		// We do not want to keep the pipe operator in the args
-		cmd.Args = tokens[1 : len(tokens)-2]
-		return cmd, r, nil
-	}
-
-	return cmd, nil, nil
+	return NewCommand(tokens)
 }

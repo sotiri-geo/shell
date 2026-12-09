@@ -10,15 +10,36 @@ import (
 func TestParseLineWithRedirects(t *testing.T) {
 	t.Run("ReturnsStandardOuputRedirectWithFilename", func(t *testing.T) {
 		input := "echo hello > output.txt"
-		want := NewRedirect(1, ">", "output.txt")
+		want := Command{
+			Name:      "echo",
+			Args:      []string{"hello"},
+			Redirects: []Redirect{{FD: 1, Path: "output.txt"}},
+		}
 
-		_, got, err := ParseLine(input)
+		got, err := ParseLine(input)
 		if err != nil {
 			t.Fatalf("should not fail: %v", err)
 		}
 
 		if !reflect.DeepEqual(want, got) {
-			t.Errorf("mismatch redircets: got %+v, want %+v", got, want)
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+	})
+	t.Run("IgnoresQuotedOperator", func(t *testing.T) {
+		// GIVEN an input line with a quoted ">"
+		input := `echo hello ">" output.txt`
+		want := Command{
+			Name: "echo",
+			Args: []string{"hello", ">", "output.txt"},
+		}
+		// WHEN parsing input
+		got, err := ParseLine(input)
+		if err != nil {
+			t.Fatalf("could not parse line: %v", err)
+		}
+		// THEN a redirect is ignored and the operator, filename is parsed as an arg
+		if !reflect.DeepEqual(want, got) {
+			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
 }
@@ -49,7 +70,7 @@ func TestParseLine(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, _, err := ParseLine(tc.input)
+			got, err := ParseLine(tc.input)
 			if err != nil {
 				t.Fatalf("should not error: %v", err)
 			}
@@ -306,9 +327,19 @@ func assertTokenizedOutput(t *testing.T, input string, want []string) {
 	if err != nil {
 		t.Fatalf("parseArgs(%s): %v", input, err)
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("parseArgs(%s) = %q, want %q", input, got, want)
+	if gotValues := tokenValues(got); !slices.Equal(gotValues, want) {
+		t.Errorf("parseArgs(%s) = %q, want %q", input, gotValues, want)
 	}
+}
+
+// tokenValues returns the text of each token. It is for the quoting and escaping
+// tests, where only the text matters and every token is a Word.
+func tokenValues(tokens []Token) []string {
+	values := make([]string, len(tokens))
+	for i, token := range tokens {
+		values[i] = token.Value
+	}
+	return values
 }
 
 func TestTokenizationErrors(t *testing.T) {
@@ -365,7 +396,7 @@ func TestTokenizationErrors(t *testing.T) {
 				t.Errorf("parseArgs(%s) error = %v, want %v", tc.input, err, tc.want)
 			}
 			if got != nil {
-				t.Errorf("parseArgs(%s) args = %q, want nil", tc.input, got)
+				t.Errorf("parseArgs(%s) tokens = %+v, want nil", tc.input, got)
 			}
 		})
 	}

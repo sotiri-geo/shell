@@ -27,17 +27,20 @@ func init() {
 // It accepts both a writer to stdout and stderr. It returns errExit
 // to signal a normal shell exit.
 func execute(line string, stdout, stderr io.Writer) error {
-	cmd, r, err := ParseLine(line)
+	cmd, err := ParseLine(line)
 	if err != nil {
 		return err
 	}
-	// This point inspect if a redirect is returned and write stdout to file
-	if r != nil {
-		f, err := os.Create(r.file)
+	// There can be more than one redirects per command
+	// so we handle these separately
+	// TODO: build this into handle openRedirect() later
+	for _, redirect := range cmd.Redirects {
+		f, err := os.Create(redirect.Path)
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrRedirect, err)
 		}
 		defer f.Close()
+		// This will need fixing when we can redirect stderr
 		stdout = f
 	}
 
