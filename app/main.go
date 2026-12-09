@@ -31,15 +31,11 @@ func execute(line string, out io.Writer) error {
 		return err
 	}
 	// This point inspect if a redirect is returned and write stdout to file
-	// This is where the interception happens (TODO)
 	if r != nil {
-		// Redirect for now assume stdout
-		// Assume redirect operator is > for now which by the contract creates a new
-		// file each time and overwrites the content
 		f, err := os.Create(r.file)
 		defer f.Close()
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %w", ErrRedirect, err)
 		}
 		out = f
 	}
@@ -98,13 +94,14 @@ func run(in io.Reader, out io.Writer) error {
 		}
 
 		// Recoverable errors
-		if errors.Is(execErr, ErrSyntax) {
+		if errors.Is(execErr, ErrSyntax) || errors.Is(execErr, ErrRedirect) {
 			if _, writeErr := fmt.Fprintf(out, "error: %v\n", execErr); writeErr != nil {
 				return writeErr
 			}
 			continue
 		}
 
+		// Unrecoverable errors
 		if execErr != nil {
 			return execErr
 		}

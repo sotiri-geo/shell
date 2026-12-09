@@ -13,6 +13,7 @@ var (
 	ErrEndOfInputArg       = errors.New("at end of input arg")
 	ErrEmptyCommand        = errors.New("empty input provided")
 	ErrSyntax              = errors.New("illegal syntax provided")
+	ErrRedirect            = errors.New("cannot redirect")
 )
 
 const (

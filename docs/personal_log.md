@@ -177,6 +177,8 @@ func ParseLine(line string) (Command, error) {
 }
 ```
 
+Note: The format is the ("<recoverable-error>: <actual-upstream-error>"). This captures the chain effectively when debugging.
+
 In the run() method we handle the error that run recognises, which is `ErrSyntax`:
 
 ```go

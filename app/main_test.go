@@ -37,6 +37,15 @@ func TestExecuteWithRedirectOperator(t *testing.T) {
 	})
 }
 
+func TestRunRecoversFrom(t *testing.T) {
+	t.Run("ErrSyntax", func(t *testing.T) {
+		// GIVEN line with invalid syntax
+
+		// WHEN executing line
+		// THEN REPL does not exit
+	})
+}
+
 func TestRunPassesParsedArgumentsToEcho(t *testing.T) {
 	t.Run("JoinsFragmentsAroundEmptyQuotes", func(t *testing.T) {
 		assertRunOutput(t, "echo hello''world\n", "$ helloworld\n$ ")
@@ -199,6 +208,11 @@ func TestRun(t *testing.T) {
 			name:  "ContinuesAfterEmptyQuotedInput",
 			input: "''\necho again\n",
 			want:  "$ error: illegal syntax provided: empty input provided\n$ again\n$ ",
+		},
+		{
+			name:  "ContinuesAfterFailedRedirect",
+			input: "echo hi > /no/such/dir/f\n echo again\n",
+			want:  "$ error: cannot redirect: open /no/such/dir/f: no such file or directory\n$ again\n$ ",
 		},
 	}
 
