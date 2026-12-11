@@ -11,7 +11,7 @@ import (
 
 const (
 	PermExecutable = 0o755
-	PermReadWrite  = 0o666
+	PermReadWrite  = 0o600
 )
 
 var errExit = errors.New("signal to exit program")

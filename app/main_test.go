@@ -56,27 +56,68 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 			t.Errorf("file = %q, want empty", got)
 		}
 	})
-	// TODO:Writes stdout to file and stderr to console
 	t.Run("ShouldWritesStdoutToFileAndStdErrToConsole", func(t *testing.T) {
-		t.Chdir(t.TempDir())
+		// GIVEN a script s1 which writes to both stdout and stderr
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		// First command will write to stdout and the second to stderr '>&2'
+		writeFixture(t, dir, "partial", "#!/bin/sh\necho out\necho err >&2\n", PermExecutable)
+		wantWritten := "out\n"
 
-		stdout, stderr := mustRunShell(t, "ls /nonexistant > output.txt")
+		// WHEN executing s1 and redirecting stdout to file f1
+		stdout, stderr := mustRunShell(t, "partial > output.txt\n")
 
+		// THEN
+		// - stdout should write to f1
+		// - stderr should write to console
+		// - neither leak
 		got, err := os.ReadFile("output.txt")
 		if err != nil {
 			t.Fatalf("file should exist: %v", err)
 		}
 
-		if len(stdout) != 0 {
-			t.Fatalf("should be empty buffer: got %q", stdout)
+		if string(got) != wantWritten {
+			t.Errorf("incorrect data written to file: got %q, want %q", string(got), wantWritten)
 		}
 
-		if wantOut := "$ error: executing command: runnning command ls: external command: exit status 2\n$ "; string(got) != wantOut {
-			t.Errorf("output.txt data: %q, want %q", got, wantOut)
+		// REPL output includes prompt
+		if wantOut := "$ $ "; stdout != wantOut {
+			t.Errorf("stdout = %q, want %q", got, wantOut)
 		}
 
-		if wantErr := "ls: cannot access '/nonexistant': No such file or directory\n"; stderr != wantErr {
+		if wantErr := "err\n"; stderr != wantErr {
 			t.Errorf("stderr = %q, want %q", stderr, wantErr)
+		}
+	})
+
+	t.Run("ShouldNotReportNonZeroExitAsShellError", func(t *testing.T) {
+		// GIVEN a script that writes to both streams and exits non-zero, like `cat good missing`
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		writeFixture(t, dir, "partial", "#!/bin/sh\necho out\necho err >&2\nexit 1\n", PermExecutable)
+
+		// WHEN redirecting its stdout with the explicit 1> form
+		stdout, stderr := mustRunShell(t, "partial 1> output.txt\n")
+
+		// THEN stdout is in the file, stderr holds only the command's own message,
+		// and the shell adds nothing of its own to stdout
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("file should exist: %v", err)
+		}
+
+		if want := "out\n"; string(got) != want {
+			t.Errorf("output.txt = %q, want %q", got, want)
+		}
+
+		if want := "$ $ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
+
+		if want := "err\n"; stderr != want {
+			t.Errorf("stderr = %q, want %q", stderr, want)
 		}
 	})
 }
@@ -101,7 +142,7 @@ func TestRunPassesParsedArgumentsToEcho(t *testing.T) {
 
 func TestExecutePreservesExternalArgumentBoundaries(t *testing.T) {
 	dir := t.TempDir()
-	writeFixture(t, dir, "print_args", "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n", 0o755)
+	writeFixture(t, dir, "print_args", "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n", PermExecutable)
 	t.Setenv("PATH", dir)
 
 	var stdout, stderr bytes.Buffer
@@ -177,7 +218,7 @@ func TestRunDispatchesCommands(t *testing.T) {
 		dir := resolvedTempDir(t)
 		t.Chdir(dir)
 		binDir := t.TempDir()
-		writeFixture(t, binDir, "pwd", "#!/bin/sh\necho EXTERNAL\n", 0o755)
+		writeFixture(t, binDir, "pwd", "#!/bin/sh\necho EXTERNAL\n", PermExecutable)
 		t.Setenv("PATH", binDir)
 
 		// WHEN we execute pwd
@@ -235,7 +276,7 @@ func TestRunDispatchesCommands(t *testing.T) {
 	t.Run("RunsExternalCommand", func(t *testing.T) {
 		// GIVEN an external executable on PATH that prints a message
 		dir := t.TempDir()
-		writeFixture(t, dir, "print_message", "#!/bin/sh\necho external\n", 0o755)
+		writeFixture(t, dir, "print_message", "#!/bin/sh\necho external\n", PermExecutable)
 		t.Setenv("PATH", dir)
 
 		// WHEN we run the external command
@@ -250,9 +291,9 @@ func TestRunDispatchesCommands(t *testing.T) {
 	t.Run("ContinuesAfterInvalidExternalCommand", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 
-		stdout, stderr := mustRunShell(t, "ls /nonexistant")
+		stdout, stderr := mustRunShell(t, "ls /nonexistant\n")
 
-		if wantOut := "$ error: executing command: runnning command ls: external command: exit status 2\n$ "; stdout != wantOut {
+		if wantOut := "$ $ "; stdout != wantOut {
 			t.Errorf("stdout = %q, want %q", stdout, wantOut)
 		}
 

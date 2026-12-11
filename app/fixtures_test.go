@@ -10,7 +10,7 @@ func writeFixture(t *testing.T, dir, name, contents string, mode os.FileMode) st
 	t.Helper()
 
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(contents), PermReadWrite); err != nil {
 		t.Fatalf("write fixture %q: %v", path, err)
 	}
 	// Chmod sets the requested mode independently of the process umask.

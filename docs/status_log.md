@@ -625,74 +625,41 @@ Also, the output.txt is still created here but nothing is persisted because stan
 * "command not found" is written to `out`, so it lands in the file. It should go to stderr. `execute` will need separate stdout and stderr writers (ties into the `2>` stage).
 * Move redirects into `Command{Name, Args, Redirects []Redirect}` instead of a third return value from `ParseLine`. Stdout and stderr redirects can appear together, and the `_` I had to add in `TestParseLine` is a smell.
 
+## 11-12-12
+
+## Completed
+
+* should write stdout to file and std err to console
+* Non zero exit errors from sh scripts are not written to shells stdout (i.e. not reported)
+
 ## TODO 
 
-* Currently we have an issue in that the parser can't identify the difference between a quoted literal of ">" and > redirect operator.
-    * Add tests for various edge cases
-* We also have the issue that `cmd, _, err := ParseLine(...)` where we have to silence the `Redirect` struct to not break existing tests that don't depend on a `Redirect` i.e. in `TestParseLine`. This is a codesmell for the design, and normally when a change forces unrelated callers to ignore the newly returned value, its usually an indicator that data usually belongs in the existing struct.
-* Be mindful that we will need to handle multiple operators for a given input line, so lets bake that into the design from now in order to minimise the blast radius later on.
-* We will need a handler `openRedirect` which will redirect stdout or stderr to the target file. Test this such that it both writes to the file and not to the other buffers.
+Goal: pass the CodeCrafters `>` stage incrementally. Each step is red (a failing test at the boundary) then green (the smallest implementation). Run `go test ./...` after each step.
 
 **Acceptance (CodeCrafters examples)**
 * `ls /tmp/baz > /tmp/foo/baz.md`, then `cat` of the file shows the listing
 * `echo Hello James 1> /tmp/foo/foo.md`, `1>` behaves the same as `>`
 * `cat /tmp/baz/blueberry nonexistent 1> /tmp/foo/quz.md`: stdout goes to the file, `cat: nonexistent: ...` is the only thing on the console (no extra shell error line)
 
-**Fixes: parser**
-* `NewCommand`: `redirects = []Redirect{...}` replaces the slice, so `echo a > f1 > f2` loses `f1`. Use `append`. Failing test first.
-* `NewCommand`: the first token is not checked, so `> f` makes `>` the command name. Decide the contract (bash accepts `> f` and creates an empty file) and test it.
-* `1>` / `2>`: currently `echo Hello James 1> f` makes `1` an argument, so the file gets `Hello James 1`.
-  * When the tokenizer hits `>` and the word buffer is exactly `1` or `2`, emit the operator lexeme with the digit (`1>`, `2>`) instead of flushing `1` as a word.
-  * The parser maps the lexeme to `Redirect{FD, Append}`. `>` and `1>` must be identical.
-  * Edge case, note only: a quoted digit (`'1'> f`) should not count.
-* Make `args` and `redirects` consistently nil when empty so tests can compare against `Command{Name: "echo"}`.
-* Small: `"%w:%w"` in the `ErrNoFileDefined` error is missing a space, and the comment "Only two types of redirect operators" is stale.
-
-**Fixes: execute and streams**
-* A non-zero exit from an external command is not a shell error. Treat `*exec.ExitError` (`errors.As`) as a normal result (record it for `$?` later) and keep `ErrExternalCommand` for failing to start the command. Required by the `cat ... nonexistent 1> f` example. Failing test first.
-* `execute` ignores `redirect.FD`. Use `switch redirect.FD { case 1: stdout = f; case 2: stderr = f }`.
-* Pass `stderr` to builtins (`func(args []string, stdout, stderr io.Writer) error`) so `cd /missing > f` prints its error to the console and not into the file.
-* `run()` prints `error: ...` lines to stdout. Move them to stderr, then give the `TestRun` table a `wantStderr` field (zero value means nothing expected).
-
-Tests to add at the boundary:
-* `output` buffer is empty after a redirect (nothing leaks to the terminal)
-* `>` overwrites an existing file
-* builtin and external commands both redirect
-* `echo ">" out.txt` (currently failing)
-* `echo >` returns `ErrSyntax`
-* Fixture-based stream test: `partial 1> f.txt`, where `partial` prints `out` to stdout, `err` to stderr and exits 1. Expect the file to be `"out\n"`, stdout `"$ $ "` and stderr `"err\n"`. Add the same row with `>`.
-* Fix `ShouldWritesStdoutToFileAndStdErrToConsole`: the file for `ls` should be `""` (the `error:` line was compared against the file by mistake), and replace `ls /nonexistant` with the fixture. `ls` wording differs between GNU and macOS, and it exits non-zero.
-* A redirected command followed by a normal command: the output must not leak into the next one.
-* `echo hi > f world`: args are `hi world` and the redirect is `f`
-* `echo a > f1 > f2`: both files are created and the output goes to `f2`
-* `> f` and `echo > > f` return the contract's result / a syntax error
+* Fix non-zero exit from sh writing to console when redirecting
 
 
+### Step 2: crash on input ending in `1` (regression from `1>`)
 
-Responsibility split is right: the parser describes the redirect (data only), `execute` opens the file, builtins only see an `io.Writer`.
+* Why now: `readRedirects` reads `t.input[t.pos+1]` after only checking the current position, so any line ending in `1` panics. That includes `exit 1` and a redirect target like `echo hi > out1`.
+* Red:
+  * Tokenizer boundary: `tokenizeLine("echo 1")` returns `echo`, `1` without panicking
+  * `execute` boundary: `echo hi > out1` creates `out1` containing `"hi\n"`
+* Green: check `t.pos+1 < len(t.input)` before reading `t.input[t.pos+1]`.
 
-**Correctness (fix first)**
+### Step 3: pin examples 1 and 2 (should pass already)
 
-* Parser can't tell an operator from a quoted literal. `echo ">" out.txt` should print `> out.txt` and create no file. The tokenizer owns quoting, so it should recognise `>` (typed tokens: Word / Operator).
-* `ParseLine` edge cases:
-  * `echo hi 1> f` leaves `1>` as an arg
-  * `echo >` should return `ErrNoFileDefined` (wrapped in `ErrSyntax`)
-  * redirect not at the end of the line (`echo hi > f world`) - should append to words to args after filename
-* Pre-existing, check: `runCommand` errors on a non-zero exit and `run()` treats that as fatal. Try `ls /nonexistent`.
-  * Meaning: a non-zero exit (`ls /nonexistent` exits 2) came back as an error from `runCommand`, so the shell reported it as its own failure. Real shells treat it as the command's result (`$?`), so nothing extra is printed. See "A non-zero exit..." under Fixes: execute and streams.
+* Characterisation tests (boundary: `run()`, with fixtures):
+  * Example 2: rows `echo Hello James > f` and `echo Hello James 1> f` both give a file of `"Hello James\n"` and stdout `"$ $ "`
+  * Example 1: fixture `list` prints `apple\nblueberry\n`. `list > f` gives the file that content and stdout `"$ $ "`.
+* These should be green on the first run. Prove they can fail: comment out `stdout = f` in `execute`, watch them go red, then restore it.
+* Green: nothing to implement. If one fails, you have found a real gap, so fix it.
 
-**Design**
+### Step 4: run the real acceptance tests
 
-* `Redirect{FD int, Path string, Append bool}`: parse the operator into meaning so the executor never compares `">"`. Fix the `fileDiscriptor` typo, export the fields (avoids `cmp.AllowUnexported`) and use struct literals in tests instead of `NewRedirect`.
-* Handler: `openRedirect(r Redirect) (io.WriteCloser, error)`, tested in isolation with `t.TempDir()`:
-  * creates a new file
-  * truncates an existing file
-  * errors on a missing directory
-  * command does not run if the open fails
-
-**Questions to carry forward**
-
-* What does the tokenizer know that the parser has lost?
-* When the open fails, what state is the shell in and what does the user see?
-
-**Suggested order:** failing test for quoted `">"`, then the `Redirects []Redirect` refactor, then `openRedirect`.
+* Run `codecrafters test` (or push) and confirm the stage passes.
