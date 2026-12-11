@@ -631,35 +631,9 @@ Also, the output.txt is still created here but nothing is persisted because stan
 
 * should write stdout to file and std err to console
 * Non zero exit errors from sh scripts are not written to shells stdout (i.e. not reported)
+* crash on input ending in `1` (regression from `1>`)
 
-## TODO 
+## Note
 
-Goal: pass the CodeCrafters `>` stage incrementally. Each step is red (a failing test at the boundary) then green (the smallest implementation). Run `go test ./...` after each step.
-
-**Acceptance (CodeCrafters examples)**
-* `ls /tmp/baz > /tmp/foo/baz.md`, then `cat` of the file shows the listing
-* `echo Hello James 1> /tmp/foo/foo.md`, `1>` behaves the same as `>`
-* `cat /tmp/baz/blueberry nonexistent 1> /tmp/foo/quz.md`: stdout goes to the file, `cat: nonexistent: ...` is the only thing on the console (no extra shell error line)
-
-* Fix non-zero exit from sh writing to console when redirecting
-
-
-### Step 2: crash on input ending in `1` (regression from `1>`)
-
-* Why now: `readRedirects` reads `t.input[t.pos+1]` after only checking the current position, so any line ending in `1` panics. That includes `exit 1` and a redirect target like `echo hi > out1`.
-* Red:
-  * Tokenizer boundary: `tokenizeLine("echo 1")` returns `echo`, `1` without panicking
-  * `execute` boundary: `echo hi > out1` creates `out1` containing `"hi\n"`
-* Green: check `t.pos+1 < len(t.input)` before reading `t.input[t.pos+1]`.
-
-### Step 3: pin examples 1 and 2 (should pass already)
-
-* Characterisation tests (boundary: `run()`, with fixtures):
-  * Example 2: rows `echo Hello James > f` and `echo Hello James 1> f` both give a file of `"Hello James\n"` and stdout `"$ $ "`
-  * Example 1: fixture `list` prints `apple\nblueberry\n`. `list > f` gives the file that content and stdout `"$ $ "`.
-* These should be green on the first run. Prove they can fail: comment out `stdout = f` in `execute`, watch them go red, then restore it.
-* Green: nothing to implement. If one fails, you have found a real gap, so fix it.
-
-### Step 4: run the real acceptance tests
-
-* Run `codecrafters test` (or push) and confirm the stage passes.
+* Rejected the idea of separating handler for redirect as we only handle one redirect operator to stdout. 
+* This may grow out organically as we handle in later sections different redirect operators.

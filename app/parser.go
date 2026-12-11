@@ -159,7 +159,7 @@ func (t *tokenizer) skipSpaces() {
 }
 
 func (t *tokenizer) readRedirects(char byte) (found bool) {
-	if char == '1' && !t.eof() && t.input[t.pos+1] == '>' {
+	if char == '1' && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 		// rollback to persisting
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})

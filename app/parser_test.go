@@ -110,6 +110,14 @@ func TestParseLine(t *testing.T) {
 				Args: []string{"x y"},
 			},
 		},
+		{
+			name:  "FallsbackToCommandBehaviourWithIncompleteExplicitStdOutRedirect",
+			input: "echo 1", // Redirct explicit 1>
+			want: Command{
+				Name: "echo",
+				Args: []string{"1"},
+			},
+		},
 	}
 
 	for _, tc := range testCases {
