@@ -633,12 +633,39 @@ Also, the output.txt is still created here but nothing is persisted because stan
 * Be mindful that we will need to handle multiple operators for a given input line, so lets bake that into the design from now in order to minimise the blast radius later on.
 * We will need a handler `openRedirect` which will redirect stdout or stderr to the target file. Test this such that it both writes to the file and not to the other buffers.
 
+**Acceptance (CodeCrafters examples)**
+* `ls /tmp/baz > /tmp/foo/baz.md`, then `cat` of the file shows the listing
+* `echo Hello James 1> /tmp/foo/foo.md`, `1>` behaves the same as `>`
+* `cat /tmp/baz/blueberry nonexistent 1> /tmp/foo/quz.md`: stdout goes to the file, `cat: nonexistent: ...` is the only thing on the console (no extra shell error line)
+
+**Fixes: parser**
+* `NewCommand`: `redirects = []Redirect{...}` replaces the slice, so `echo a > f1 > f2` loses `f1`. Use `append`. Failing test first.
+* `NewCommand`: the first token is not checked, so `> f` makes `>` the command name. Decide the contract (bash accepts `> f` and creates an empty file) and test it.
+* `1>` / `2>`: currently `echo Hello James 1> f` makes `1` an argument, so the file gets `Hello James 1`.
+  * When the tokenizer hits `>` and the word buffer is exactly `1` or `2`, emit the operator lexeme with the digit (`1>`, `2>`) instead of flushing `1` as a word.
+  * The parser maps the lexeme to `Redirect{FD, Append}`. `>` and `1>` must be identical.
+  * Edge case, note only: a quoted digit (`'1'> f`) should not count.
+* Make `args` and `redirects` consistently nil when empty so tests can compare against `Command{Name: "echo"}`.
+* Small: `"%w:%w"` in the `ErrNoFileDefined` error is missing a space, and the comment "Only two types of redirect operators" is stale.
+
+**Fixes: execute and streams**
+* A non-zero exit from an external command is not a shell error. Treat `*exec.ExitError` (`errors.As`) as a normal result (record it for `$?` later) and keep `ErrExternalCommand` for failing to start the command. Required by the `cat ... nonexistent 1> f` example. Failing test first.
+* `execute` ignores `redirect.FD`. Use `switch redirect.FD { case 1: stdout = f; case 2: stderr = f }`.
+* Pass `stderr` to builtins (`func(args []string, stdout, stderr io.Writer) error`) so `cd /missing > f` prints its error to the console and not into the file.
+* `run()` prints `error: ...` lines to stdout. Move them to stderr, then give the `TestRun` table a `wantStderr` field (zero value means nothing expected).
+
 Tests to add at the boundary:
 * `output` buffer is empty after a redirect (nothing leaks to the terminal)
 * `>` overwrites an existing file
 * builtin and external commands both redirect
 * `echo ">" out.txt` (currently failing)
 * `echo >` returns `ErrSyntax`
+* Fixture-based stream test: `partial 1> f.txt`, where `partial` prints `out` to stdout, `err` to stderr and exits 1. Expect the file to be `"out\n"`, stdout `"$ $ "` and stderr `"err\n"`. Add the same row with `>`.
+* Fix `ShouldWritesStdoutToFileAndStdErrToConsole`: the file for `ls` should be `""` (the `error:` line was compared against the file by mistake), and replace `ls /nonexistant` with the fixture. `ls` wording differs between GNU and macOS, and it exits non-zero.
+* A redirected command followed by a normal command: the output must not leak into the next one.
+* `echo hi > f world`: args are `hi world` and the redirect is `f`
+* `echo a > f1 > f2`: both files are created and the output goes to `f2`
+* `> f` and `echo > > f` return the contract's result / a syntax error
 
 
 
@@ -651,7 +678,8 @@ Responsibility split is right: the parser describes the redirect (data only), `e
   * `echo hi 1> f` leaves `1>` as an arg
   * `echo >` should return `ErrNoFileDefined` (wrapped in `ErrSyntax`)
   * redirect not at the end of the line (`echo hi > f world`) - should append to words to args after filename
-* Pre-existing, check: `runCommand` errors on a non-zero exit and `run()` treats that as fatal. Try `ls /nonexistent`. <<< Figure out what this means - ask claude
+* Pre-existing, check: `runCommand` errors on a non-zero exit and `run()` treats that as fatal. Try `ls /nonexistent`.
+  * Meaning: a non-zero exit (`ls /nonexistent` exits 2) came back as an error from `runCommand`, so the shell reported it as its own failure. Real shells treat it as the command's result (`$?`), so nothing extra is printed. See "A non-zero exit..." under Fixes: execute and streams.
 
 **Design**
 

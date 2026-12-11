@@ -57,14 +57,27 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 		}
 	})
 	// TODO:Writes stdout to file and stderr to console
-}
+	t.Run("ShouldWritesStdoutToFileAndStdErrToConsole", func(t *testing.T) {
+		t.Chdir(t.TempDir())
 
-func TestRunRecoversFrom(t *testing.T) {
-	t.Run("ErrSyntax", func(t *testing.T) {
-		// GIVEN line with invalid syntax
+		stdout, stderr := mustRunShell(t, "ls /nonexistant > output.txt")
 
-		// WHEN executing line
-		// THEN REPL does not exit
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("file should exist: %v", err)
+		}
+
+		if len(stdout) != 0 {
+			t.Fatalf("should be empty buffer: got %q", stdout)
+		}
+
+		if wantOut := "$ error: executing command: runnning command ls: external command: exit status 2\n$ "; string(got) != wantOut {
+			t.Errorf("output.txt data: %q, want %q", got, wantOut)
+		}
+
+		if wantErr := "ls: cannot access '/nonexistant': No such file or directory\n"; stderr != wantErr {
+			t.Errorf("stderr = %q, want %q", stderr, wantErr)
+		}
 	})
 }
 
