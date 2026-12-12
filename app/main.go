@@ -41,7 +41,12 @@ func execute(line string, stdout, stderr io.Writer) error {
 		}
 		defer f.Close()
 		// This will need fixing when we can redirect stderr
-		stdout = f
+		switch redirect.FD {
+		case 1:
+			stdout = f
+		case 2:
+			stderr = f
+		}
 	}
 
 	if builtinCmd, found := builtinByID[cmd.Name]; found {

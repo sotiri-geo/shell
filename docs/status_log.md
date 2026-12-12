@@ -663,15 +663,22 @@ cat: nonexistent: No such file or directory
 * When Parser seeing `2>` we need to be able to reroute stderr FD to the target file
 * Stdout FD should continue to write to the FD 1
 * Tracing all the way shows that we hardcode FD 1 in `readRedirects`, so this will need be extended for FD `2`
+* What happens when we chain them up like `echo hello 1> out.txt 2> err.txt` - maybe leave this for when we look at append. Currently cant handle this
 
 ## Completed
 
 * Single failing test at boundary - WritesStandardErrorToFile - Test parser correctly handles FD 2
+* Inspect other edgecases and write tests for those
 
 
 ## Todo
 
-* Inspect other edgecases and write tests for those
+* Add coverage that stderr writes to file - similar to stdout
+    * Check that `2>` ONLY redirects stderr and leaves stdout untouched
 * Wire it up in execute - Write a test on that boundary - Do some further reasoning/investigation as to what we might want to check here
 * Wire this up in execute - Potentially another test
 
+## Tests 
+
+* Check that for an integer 5 for a FD redirect like `5>` gives a ErrFileDescriptor
+* Check for a negative integer we get the same

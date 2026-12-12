@@ -8,6 +8,41 @@ import (
 	"testing"
 )
 
+func TestStandardErrorRedirectOperator(t *testing.T) {
+	t.Run("WritesOnlyStderrToFile", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		writeFixture(t, dir, "partial", "#!/bin/sh\necho out\necho err >&2\nexit 1\n", PermExecutable)
+		// GIVEN input cmd with stderr redirect to file f1
+		input := "partial 2> output.txt\n"
+		// WHEN executing line
+		stdout, stderr := mustRunShell(t, input)
+		// THEN
+		// - stderr not written to FD 1
+		if len(stderr) != 0 {
+			t.Fatalf("stderr content not redirected to file: %q", stderr)
+		}
+
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("cannot open file: %v", err)
+		}
+
+		// - stderr gets redirected to f1
+		want := "err\n"
+		if string(got) != want {
+			t.Errorf("file content: got %q, want %q", string(got), want)
+		}
+
+		// - stdout doesn't leak to file
+		wantStdout := "$ out\n$ "
+		if stdout != wantStdout {
+			t.Errorf("stdout: got %q, want %q", stdout, wantStdout)
+		}
+	})
+}
+
 func TestStandardOutRedirectOperator(t *testing.T) {
 	t.Run("ShouldStdOutWriteToFile", func(t *testing.T) {
 		dir := t.TempDir()
@@ -56,7 +91,7 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 			t.Errorf("file = %q, want empty", got)
 		}
 	})
-	t.Run("ShouldWritesStdoutToFileAndStdErrToConsole", func(t *testing.T) {
+	t.Run("WritesStdoutToFileAndStdErrToConsole", func(t *testing.T) {
 		// GIVEN a script s1 which writes to both stdout and stderr
 		dir := t.TempDir()
 		t.Chdir(dir)
