@@ -87,7 +87,6 @@ func TestParseLineWithRedirects(t *testing.T) {
 		}
 	})
 
-	// Handing Redirects to standard error
 	t.Run("WritesStandardErrorToFile", func(t *testing.T) {
 		// GIVEN input cmd with explicit stderr redirect to file f1
 		input := "echo hello 2> output.txt"
@@ -164,6 +163,118 @@ func TestParseLine(t *testing.T) {
 				t.Errorf("got args: %q, want %q", got.Args, tc.want.Args)
 			}
 		})
+	}
+}
+
+func TestTokenizationOperators(t *testing.T) {
+	testCases := []struct {
+		name  string
+		input string
+		want  []Token
+	}{
+		{
+			name:  "SplitsAtDefaultRedirect",
+			input: "echo hello > output.txt",
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "hello",
+					Kind:  Word,
+				},
+				{
+					Value: "1>", // `>` converts to `1>`
+					Kind:  Operator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
+		{
+			name:  "SplitsAtStdoutRedirect",
+			input: "echo hello 1> output.txt",
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "hello",
+					Kind:  Word,
+				},
+				{
+					Value: "1>",
+					Kind:  Operator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
+		{
+			name:  "SplitsAtStderrRedirect",
+			input: "echo hello 2> output.txt",
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "hello",
+					Kind:  Word,
+				},
+				{
+					Value: "2>",
+					Kind:  Operator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
+		{
+			name:  "IgnoresUnknownFDRedirectNumbers",
+			input: "echo hello 5> output.txt", // `5>` is unknown FileDescriptor
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "hello",
+					Kind:  Word,
+				},
+				{
+					Value: "5",
+					Kind:  Word,
+				},
+				{
+					Value: "1>",
+					Kind:  Operator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		got, err := tokenizeLine(tc.input)
+		if err != nil {
+			t.Fatalf("should not error: %v", err)
+		}
+
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("tokens mismatch: got %v, want %v", got, tc.want)
+		}
 	}
 }
 
@@ -323,7 +434,7 @@ func TestTokenizationDoubleQuoted(t *testing.T) {
 	}
 }
 
-func TestPTokenizationBackslashEscapes(t *testing.T) {
+func TestTokenizationBackslashEscapes(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string

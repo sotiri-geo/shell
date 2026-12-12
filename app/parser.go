@@ -7,15 +7,15 @@ import (
 )
 
 var (
-	ErrUnclosedSingleQuote = errors.New("closing single quote not found")
-	ErrUnclosedDoubleQuote = errors.New("closing double quote not found")
-	ErrEndingInBackslash   = errors.New("last character cannot end in backslash")
-	ErrEndOfInputArg       = errors.New("at end of input arg")
-	ErrEmptyCommand        = errors.New("empty input provided")
-	ErrSyntax              = errors.New("illegal syntax provided")
-	ErrRedirect            = errors.New("cannot redirect")
-	ErrNoFileDefined       = errors.New("no file defined")
-	ErrFileDescriptor      = errors.New("file descriptor is not found")
+	ErrUnclosedSingleQuote    = errors.New("closing single quote not found")
+	ErrUnclosedDoubleQuote    = errors.New("closing double quote not found")
+	ErrEndingInBackslash      = errors.New("last character cannot end in backslash")
+	ErrEndOfInputArg          = errors.New("at end of input arg")
+	ErrEmptyCommand           = errors.New("empty input provided")
+	ErrSyntax                 = errors.New("illegal syntax provided")
+	ErrRedirect               = errors.New("cannot redirect")
+	ErrNoFileDefined          = errors.New("no file defined")
+	ErrFileDescriptorNotFound = errors.New("file descriptor is not found")
 )
 
 const (
@@ -180,7 +180,6 @@ func (t *tokenizer) skipSpaces() {
 
 func (t *tokenizer) readRedirects(char byte) (found bool) {
 	if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
-		// rollback to persisting
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
 		t.advance()
@@ -188,7 +187,6 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 		return true
 	}
 	if char == FDStdErr && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
-		// rollback to persisting
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdErr, Kind: Operator})
 		t.advance()
@@ -196,7 +194,6 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 		return true
 	}
 	if char == '>' {
-		// Identify Operator then file
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
 		t.advance()
@@ -284,12 +281,17 @@ func NewCommand(tokens []Token) (Command, error) {
 		// Create Redirect, the next WORD is the filename
 		if tokens[i].Kind == Operator {
 			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
-				if fd, found := digitByteToInt(FDbyRedirectOperator[tokens[i].Value]); found {
-					redirects = []Redirect{{FD: fd, Path: tokens[i+1].Value}}
+				if fd, exists := FDbyRedirectOperator[tokens[i].Value]; exists {
+					redirects = []Redirect{
+						{
+							FD:   int(fd - '0'),
+							Path: tokens[i+1].Value,
+						},
+					}
 					i++
 					continue
 				}
-				return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrFileDescriptor)
+				return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrFileDescriptorNotFound)
 			}
 			return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrNoFileDefined)
 		}

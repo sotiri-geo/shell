@@ -669,12 +669,13 @@ cat: nonexistent: No such file or directory
 
 * Single failing test at boundary - WritesStandardErrorToFile - Test parser correctly handles FD 2
 * Inspect other edgecases and write tests for those
+* Add coverage that stderr writes to file - similar to stdout
+    * Check that `2>` ONLY redirects stderr and leaves stdout untouched
 
 
 ## Todo
 
-* Add coverage that stderr writes to file - similar to stdout
-    * Check that `2>` ONLY redirects stderr and leaves stdout untouched
+* Test tokenizer with operators as inputs: try various edgecases `1>`, `>`, `2>`, `N>`
 * Wire it up in execute - Write a test on that boundary - Do some further reasoning/investigation as to what we might want to check here
 * Wire this up in execute - Potentially another test
 
