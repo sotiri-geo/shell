@@ -86,6 +86,35 @@ func TestParseLineWithRedirects(t *testing.T) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
+
+	// Handing Redirects to standard error
+	t.Run("WritesStandardErrorToFile", func(t *testing.T) {
+		// GIVEN input cmd with explicit stderr redirect to file f1
+		input := "echo hello 2> output.txt"
+		// WHEN Parsing
+		got, err := ParseLine(input)
+		// THEN
+		// - Commands and args should be extracted
+		// - Redirect with FD 2 and path f1
+		if err != nil {
+			t.Fatalf("should not fail: %v", err)
+		}
+
+		want := Command{
+			Name: "echo",
+			Args: []string{"hello"},
+			Redirects: []Redirect{
+				{
+					FD:   2,
+					Path: "output.txt",
+				},
+			},
+		}
+
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("parsedLine(%q): got %+v, want %+v", input, got, want)
+		}
+	})
 }
 
 func TestParseLine(t *testing.T) {

@@ -15,17 +15,37 @@ var (
 	ErrSyntax              = errors.New("illegal syntax provided")
 	ErrRedirect            = errors.New("cannot redirect")
 	ErrNoFileDefined       = errors.New("no file defined")
+	ErrFileDescriptor      = errors.New("file descriptor is not found")
 )
 
 const (
-	SingleQuote    = '\''
-	DoubleQuote    = '"'
-	WhiteSpace     = ' '
-	Backslash      = '\\'
-	DollarSign     = '$'
-	Backtick       = '`'
-	RedirectStdOut = "1>"
+	SingleQuote     = '\''
+	DoubleQuote     = '"'
+	WhiteSpace      = ' '
+	Backslash       = '\\'
+	DollarSign      = '$'
+	Backtick        = '`'
+	RedirectStdOut  = "1>"
+	RedirectStdErr  = "2>"
+	FDStdOut        = '1'
+	FDStdErr        = '2'
+	RedirectDefault = '>'
 )
+
+var FDbyRedirectOperator = map[string]byte{
+	RedirectStdOut: FDStdOut,
+	RedirectStdErr: FDStdErr,
+}
+
+// digitByteToInt returns the integer representation of the ascii like digit
+// which is in byte type. So '2' is 2 (int). It only converts single digit ascii
+// and returns boolean indicating if the conversion was successful.
+func digitByteToInt(b byte) (int, bool) {
+	if b < '0' || b > '9' {
+		return 0, false
+	}
+	return int(b - '0'), true
+}
 
 type TokenKind int
 
@@ -159,13 +179,20 @@ func (t *tokenizer) skipSpaces() {
 }
 
 func (t *tokenizer) readRedirects(char byte) (found bool) {
-	if char == '1' && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
+	if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 		// rollback to persisting
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
 		t.advance()
 		t.advance()
-
+		return true
+	}
+	if char == FDStdErr && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
+		// rollback to persisting
+		t.flushWord()
+		t.args = append(t.args, Token{Value: RedirectStdErr, Kind: Operator})
+		t.advance()
+		t.advance()
 		return true
 	}
 	if char == '>' {
@@ -257,9 +284,12 @@ func NewCommand(tokens []Token) (Command, error) {
 		// Create Redirect, the next WORD is the filename
 		if tokens[i].Kind == Operator {
 			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
-				i++
-				redirects = []Redirect{{FD: 1, Path: tokens[i].Value}}
-				continue
+				if fd, found := digitByteToInt(FDbyRedirectOperator[tokens[i].Value]); found {
+					redirects = []Redirect{{FD: fd, Path: tokens[i+1].Value}}
+					i++
+					continue
+				}
+				return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrFileDescriptor)
 			}
 			return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrNoFileDefined)
 		}

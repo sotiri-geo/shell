@@ -562,7 +562,7 @@ zsh: command not found: echo
 
 This section covers redirecting a command output to file - specifically a commands "standard output" aka stdout.
 
-The `>` operator redirecctst the standard output of a command to a file. The `>` normally appears in the terminal and not written to the file. If the file doesn't exist, it is created. If it does exist then it is overwritten.
+The `>` operator redirects the standard output of a command to a file. The `>` normally appears in the terminal and not written to the file. If the file doesn't exist, it is created. If it does exist then it is overwritten.
 
 ### Example: Piping out hello to file 
 
@@ -637,3 +637,41 @@ Also, the output.txt is still created here but nothing is persisted because stan
 
 * Rejected the idea of separating handler for redirect as we only handle one redirect operator to stdout. 
 * This may grow out organically as we handle in later sections different redirect operators.
+
+
+## 12-12-26
+
+## Redirecting a commands stderr to file
+
+## The 2> Operator
+
+* This `2>` redirects the standard error of a command to a file.
+* The standard error is where programs write error messagse and diagnositics
+* In `Unix` standard error is identified by the number `2`.
+* Explicitly when you are writing `2>`, you're essentially saying redirect file descriptor 2 (stderr) to a file.
+
+## Example
+
+```sh
+$ cat nonexistent 2> errors.txt
+$ cat errors.txt
+cat: nonexistent: No such file or directory
+```
+
+## Reasoning 
+
+* When Parser seeing `2>` we need to be able to reroute stderr FD to the target file
+* Stdout FD should continue to write to the FD 1
+* Tracing all the way shows that we hardcode FD 1 in `readRedirects`, so this will need be extended for FD `2`
+
+## Completed
+
+* Single failing test at boundary - WritesStandardErrorToFile - Test parser correctly handles FD 2
+
+
+## Todo
+
+* Inspect other edgecases and write tests for those
+* Wire it up in execute - Write a test on that boundary - Do some further reasoning/investigation as to what we might want to check here
+* Wire this up in execute - Potentially another test
+
