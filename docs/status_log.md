@@ -671,15 +671,6 @@ cat: nonexistent: No such file or directory
 * Inspect other edgecases and write tests for those
 * Add coverage that stderr writes to file - similar to stdout
     * Check that `2>` ONLY redirects stderr and leaves stdout untouched
-
-
-## Todo
-
 * Test tokenizer with operators as inputs: try various edgecases `1>`, `>`, `2>`, `N>`
 * Wire it up in execute - Write a test on that boundary - Do some further reasoning/investigation as to what we might want to check here
 * Wire this up in execute - Potentially another test
-
-## Tests 
-
-* Check that for an integer 5 for a FD redirect like `5>` gives a ErrFileDescriptor
-* Check for a negative integer we get the same
