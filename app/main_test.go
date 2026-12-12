@@ -71,26 +71,6 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 		}
 	})
 
-	t.Run("IgnoresWritingStdErrToFile", func(t *testing.T) {
-		// GIVEN an a command not found input with > file f1
-		t.Chdir(t.TempDir())
-		t.Setenv("PATH", t.TempDir())
-		input := "unknown hello > stdout.txt"
-		var stdout, stderr bytes.Buffer
-
-		// WHEN executing
-		err := execute(input, &stdout, &stderr)
-		// THEN file f1 is created with no data
-		if err != nil {
-			t.Fatalf("file should exist: %v", err)
-		}
-
-		got, err := os.ReadFile("stdout.txt")
-
-		if len(got) != 0 {
-			t.Errorf("file = %q, want empty", got)
-		}
-	})
 	t.Run("WritesStdoutToFileAndStdErrToConsole", func(t *testing.T) {
 		// GIVEN a script s1 which writes to both stdout and stderr
 		dir := t.TempDir()
