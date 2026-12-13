@@ -11,12 +11,12 @@ import (
 
 const (
 	PermExecutable = 0o755
-	PermReadWrite  = 0o600
+	PermReadWrite  = 0o666
 )
 
 var errExit = errors.New("signal to exit program")
 
-// handleExit <TODO>
+// handleExit returns exit error
 func handleExit() error {
 	return errExit
 }

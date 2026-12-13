@@ -70,7 +70,7 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
-	t.Run("CreatesAndAppendsToFile", func(t *testing.T) {
+	t.Run("CreatesNonExistentFileAndAppends", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Chdir(dir)
 		var stdout, stderr bytes.Buffer
@@ -124,7 +124,7 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 
 		// REPL output includes prompt
 		if wantOut := "$ $ "; stdout != wantOut {
-			t.Errorf("stdout = %q, want %q", got, wantOut)
+			t.Errorf("stdout = %q, want %q", stdout, wantOut)
 		}
 
 		if wantErr := "err\n"; stderr != wantErr {
@@ -159,6 +159,44 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 
 		if want := "err\n"; stderr != want {
 			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
+	})
+
+	t.Run("AppendsOnlyStdOutContentToExistingFile", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		// GIVEN file f1
+		writeFixture(t, dir, "output.txt", "hello\n", PermReadWrite)
+		// GIVEN command c1
+		writeFixture(t, dir, "partial", "#!/bin/sh\necho world\necho err >&2\nexit 1\n", PermExecutable)
+		wantWritten := "hello\nworld\n"
+		// GIVEN input c1 with `>>` redirect operator to existing file f1
+		input := "partial >> output.txt\n"
+
+		// WHEN running REPL
+		stdout, stderr := mustRunShell(t, input)
+
+		// THEN
+		// - stdout should append to f1
+		// - stderr should write to console
+		// - neither leak
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("file should exist: %v", err)
+		}
+
+		if string(got) != wantWritten {
+			t.Errorf("incorrect data written to file: got %q, want %q", string(got), wantWritten)
+		}
+
+		// REPL output includes prompt
+		if wantOut := "$ $ "; stdout != wantOut {
+			t.Errorf("stdout = %q, want %q", stdout, wantOut)
+		}
+
+		if wantErr := "err\n"; stderr != wantErr {
+			t.Errorf("stderr = %q, want %q", stderr, wantErr)
 		}
 	})
 }

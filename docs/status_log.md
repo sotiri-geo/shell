@@ -719,8 +719,11 @@ In this first implementation, we will handle redirecting `>>` standard output, s
 1a. Boundary failing test, with `echo hello >> output.txt`. Check tokenizer identifies `>>` as an `AppendOperator`
 1b. Boundary failing test, with `echo hello 1>> output.txt`. Check tokenizer identifies `1>>` as an `AppendOperator`
 2. Bubble up with your tests, check the Parser can interpret the `AppendOperator` correctly - This will verify the NewCommand
+3c. Test REPL appends to new file when exists and appends to it with `>>`
+3b. Test REPL creates new file when not exists and appends to it with `>>`
+3a. Test at the boundary of the executer, should check that only redirects for stdout are landing in the file rather than stderr
 
-## Tests
 
-3. Test at the boundary of the executer, should check that only redirects for stdout are landing in the file rather than stderr
-4. Do the same checks with `1>>` which is explict
+## Tech debt
+
+* Refactor main_test so they all call from runShell rather than execute for consistent testing behavioural tests

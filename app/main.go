@@ -23,6 +23,19 @@ func init() {
 	}
 }
 
+// openRedirect handles creating/opening files with the correct perms as
+// well as forwarding the Append restriction from Redirect to the returned file
+func openRedirect(r Redirect) (*os.File, error) {
+	flags := os.O_CREATE | os.O_WRONLY
+
+	if r.Append {
+		flags |= os.O_APPEND
+	} else {
+		flags |= os.O_TRUNC
+	}
+	return os.OpenFile(r.Path, flags, PermReadWrite)
+}
+
 // execute parses a line and dispatches the requested command.
 // It accepts both a writer to stdout and stderr. It returns errExit
 // to signal a normal shell exit.
@@ -31,16 +44,12 @@ func execute(line string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// There can be more than one redirects per command
-	// so we handle these separately
-	// TODO: build this into handle openRedirect() later
 	for _, redirect := range cmd.Redirects {
-		f, err := os.Create(redirect.Path)
+		f, err := openRedirect(redirect)
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrRedirect, err)
 		}
 		defer f.Close()
-		// This will need fixing when we can redirect stderr
 		switch redirect.FD {
 		case 1:
 			stdout = f
