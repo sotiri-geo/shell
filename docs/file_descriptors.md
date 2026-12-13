@@ -9,6 +9,21 @@ Each file descriptor in Unix has a unique integer representation of an opened fi
 
 But we can have more, and as we open more files, these get assigned by the OS with unique integers like 3, 4, 5 etc.
 
+**The kernel manages per process:**
+
+descriptor_array = [...] (or a descriptor table)
+
+Each index in here is "File Descriptor" as you know it, which is a non-negative integer (right?). So the kernel will start to assign the lowest available non-negative integers when opening a file, thats why we see when the shell first starts:
+
+* 0 -> stdin
+* 1 -> stdout
+* 2 -> stderr
+
+The kernel holds a **pointer** in this array (so for each index position -> pointer), to a shared **open file description** (in the kernels open file table - separate). The **open file description** when dereferenced will hold information: 
+
+* Tracking file offsets
+* access modes of the file
+
 ## Per Process
 
 * The integer representation of a file descriptor is unique per process - and is non-negative 0, 1, 2, 3 etc
