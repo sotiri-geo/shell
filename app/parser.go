@@ -28,6 +28,7 @@ const (
 	RedirectStdOut       = "1>"
 	RedirectStdErr       = "2>"
 	RedirectAppendStdOut = "1>>"
+	RedirectAppendStdErr = "2>>"
 	FDStdOut             = '1'
 	FDStdErr             = '2'
 	RedirectDefault      = '>'
@@ -57,6 +58,8 @@ func (t TokenKind) String() string {
 		return "Word"
 	case OverwriteOperator:
 		return "OverwriteOperator"
+	case AppendOperator:
+		return "AppendOperator"
 	default:
 		return "Unknown"
 	}
@@ -188,6 +191,7 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 
 	// Redirect append to stdout `1>>`
 	if char == FDStdOut && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
+
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: AppendOperator})
 		t.advance()
@@ -200,6 +204,16 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 	if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
+		t.advance()
+		t.advance()
+		return true
+	}
+	// Redirect append to stderr `2>>`
+	if char == FDStdErr && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
+
+		t.flushWord()
+		t.args = append(t.args, Token{Value: RedirectAppendStdErr, Kind: AppendOperator})
+		t.advance()
 		t.advance()
 		t.advance()
 		return true

@@ -699,7 +699,7 @@ In this first implementation, we will handle redirecting `>>` standard output, s
 
 ## Contract
 
-* Commands with `>>` operator append their stdout to file
+* Commands with `>>` operator appends the commands stdout to file
 * Commands with `1>>` and `>>` are equivalent operations
 * `>>` will append to an existing file 
 * `>>` will create a file if it does not exist
@@ -723,6 +723,25 @@ In this first implementation, we will handle redirecting `>>` standard output, s
 3b. Test REPL creates new file when not exists and appends to it with `>>`
 3a. Test at the boundary of the executer, should check that only redirects for stdout are landing in the file rather than stderr
 
+With `2>>` implementation:
+* Start with Tokenizer tests
+
+## Context - The `2>>` Operator
+
+The `2>>` operator appends the standard error of a command to a file. Unlike `2>` which overwrites the file, `2>>` adds error messages to the end of the file and preserves any existing content.
+
+## Contract 
+
+* Commands with `2>>` operator append the commands stderr to file
+* `>>` will append to an existing file 
+* `>>` will create a file if it does not exist
+
+
+## Todo 
+
+* Similar to the already existing `1>>` operator, extend the tests for `2>>` and rewire to handle for stderr
+    * Then Parser tests
+    * Then REPL tests
 
 ## Tech debt
 
