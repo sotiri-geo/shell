@@ -19,17 +19,18 @@ var (
 )
 
 const (
-	SingleQuote     = '\''
-	DoubleQuote     = '"'
-	WhiteSpace      = ' '
-	Backslash       = '\\'
-	DollarSign      = '$'
-	Backtick        = '`'
-	RedirectStdOut  = "1>"
-	RedirectStdErr  = "2>"
-	FDStdOut        = '1'
-	FDStdErr        = '2'
-	RedirectDefault = '>'
+	SingleQuote          = '\''
+	DoubleQuote          = '"'
+	WhiteSpace           = ' '
+	Backslash            = '\\'
+	DollarSign           = '$'
+	Backtick             = '`'
+	RedirectStdOut       = "1>"
+	RedirectStdErr       = "2>"
+	RedirectAppendStdOut = "1>>"
+	FDStdOut             = '1'
+	FDStdErr             = '2'
+	RedirectDefault      = '>'
 )
 
 var FDbyRedirectOperator = map[string]byte{
@@ -64,6 +65,7 @@ const (
 	_ TokenKind = iota
 	Word
 	OverwriteOperator
+	AppendOperator
 )
 
 type Token struct {
@@ -179,6 +181,7 @@ func (t *tokenizer) skipSpaces() {
 }
 
 func (t *tokenizer) readRedirects(char byte) (found bool) {
+	// Redirect overwrite to stdout `1>`
 	if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
@@ -186,6 +189,7 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 		t.advance()
 		return true
 	}
+	// Redirect overwrite to stderr `2>`
 	if char == FDStdErr && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdErr, Kind: OverwriteOperator})
@@ -193,8 +197,16 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 		t.advance()
 		return true
 	}
-	if char == '>' {
-		// Here we would need to check if the operator is AppendOperator
+	// Default `>>`:  Redirect append to stdout `1>>`
+	if char == RedirectDefault && t.pos+1 < len(t.input) && t.input[t.pos+1] == RedirectDefault {
+		t.flushWord()
+		t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: AppendOperator})
+		t.advance()
+		t.advance()
+		return true
+	}
+	// Default `>`: Redirect to stdout `1>`
+	if char == RedirectDefault {
 		t.flushWord()
 		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
 		t.advance()

@@ -166,14 +166,14 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-func TestTokenizationOverwriteOperators(t *testing.T) {
+func TestTokenizationOperators(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
 		want  []Token
 	}{
 		{
-			name:  "SplitsAtDefaultRedirect",
+			name:  "WithOverwriteSplitsAtDefaultRedirect",
 			input: "echo hello > output.txt",
 			want: []Token{
 				{
@@ -195,7 +195,29 @@ func TestTokenizationOverwriteOperators(t *testing.T) {
 			},
 		},
 		{
-			name:  "SplitsAtStdoutRedirect",
+			name:  "WithAppendSplitsAtDefaultRedirect",
+			input: "echo hello >> output.txt",
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "hello",
+					Kind:  Word,
+				},
+				{
+					Value: "1>>", // `>>` converts to `1>>`
+					Kind:  AppendOperator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
+		{
+			name:  "WithOverwriteSplitsAtStdoutRedirect",
 			input: "echo hello 1> output.txt",
 			want: []Token{
 				{
@@ -217,7 +239,7 @@ func TestTokenizationOverwriteOperators(t *testing.T) {
 			},
 		},
 		{
-			name:  "SplitsAtStderrRedirect",
+			name:  "WithOverwriteSplitsAtStderrRedirect",
 			input: "echo hello 2> output.txt",
 			want: []Token{
 				{
@@ -239,7 +261,7 @@ func TestTokenizationOverwriteOperators(t *testing.T) {
 			},
 		},
 		{
-			name:  "IgnoresUnknownFDRedirectNumbers",
+			name:  "WithOverwriteIgnoresUnknownFDRedirectNumbers",
 			input: "echo hello 5> output.txt", // `5>` is unknown FileDescriptor
 			want: []Token{
 				{
@@ -267,14 +289,16 @@ func TestTokenizationOverwriteOperators(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		got, err := tokenizeLine(tc.input)
-		if err != nil {
-			t.Fatalf("should not error: %v", err)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tokenizeLine(tc.input)
+			if err != nil {
+				t.Fatalf("should not error: %v", err)
+			}
 
-		if !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("tokens mismatch: got %v, want %v", got, tc.want)
-		}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("tokens mismatch: got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

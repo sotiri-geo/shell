@@ -704,7 +704,7 @@ In this first implementation, we will handle redirecting `>>` standard output, s
 * `>>` will append to an existing file 
 * `>>` will create a file if it does not exist
 
-# Reasoning/Exploration
+## Reasoning/Exploration
 
 * The tokenizer doesn't know about `>>` as an operator, so we will need to add identification logic here
 * The Parser (ParseLine), will forward the tokens to NewCommand, which is responsible for constructing Redirects from tokens
@@ -712,4 +712,14 @@ In this first implementation, we will handle redirecting `>>` standard output, s
 * I would think that being able to signal to downstream callers that the token is a different type of Operator, i.e. `AppendOperator`.
 * This would then need a refactor of the existing Operator - So the existing one could be named `OverwriteOperator`
 * Cautious this is becoming bloated in the construction of the redirect within NewCommand - this will need refatoring into smaller testable components
+* Start from the closest boundary, write a failing test. Work your way up, with a goal to get a simple end to end behaviour which would be `>>` appending to an already existing file.
 
+## Completed
+
+
+## Tests
+
+1. Boundary failing test, with `echo hello >> output.txt`. Check tokenizer identifies `>>` as an `AppendOperator`
+2. Bubble up with your tests, check the Parser can interpret the `AppendOperator` correctly - This will verify the NewCommand
+3. Test at the boundary of the executer, should check that only redirects for stdout are landing in the file rather than stderr
+4. Do the same checks with `1>>` which is explict
