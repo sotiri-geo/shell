@@ -239,6 +239,28 @@ func TestTokenizationOperators(t *testing.T) {
 			},
 		},
 		{
+			name:  "WithAppendSplitsAtStdoutRedirect",
+			input: "echo hello 1>> output.txt",
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "hello",
+					Kind:  Word,
+				},
+				{
+					Value: "1>>",
+					Kind:  AppendOperator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
+		{
 			name:  "WithOverwriteSplitsAtStderrRedirect",
 			input: "echo hello 2> output.txt",
 			want: []Token{

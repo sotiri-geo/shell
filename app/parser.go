@@ -181,6 +181,20 @@ func (t *tokenizer) skipSpaces() {
 }
 
 func (t *tokenizer) readRedirects(char byte) (found bool) {
+	// There is an ordering to this:
+	// - Check Append `>>` operators first because they look ahead the furthest
+	// - Check Overwrites `>` operators next
+
+	// Redirect append to stdout `1>>`
+	if char == FDStdOut && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
+		t.flushWord()
+		t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: AppendOperator})
+		t.advance()
+		t.advance()
+		t.advance()
+		return true
+	}
+
 	// Redirect overwrite to stdout `1>`
 	if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 		t.flushWord()

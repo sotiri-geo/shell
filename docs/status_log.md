@@ -716,10 +716,11 @@ In this first implementation, we will handle redirecting `>>` standard output, s
 
 ## Completed
 
+1a. Boundary failing test, with `echo hello >> output.txt`. Check tokenizer identifies `>>` as an `AppendOperator`
+1b. Boundary failing test, with `echo hello 1>> output.txt`. Check tokenizer identifies `1>>` as an `AppendOperator`
 
 ## Tests
 
-1. Boundary failing test, with `echo hello >> output.txt`. Check tokenizer identifies `>>` as an `AppendOperator`
 2. Bubble up with your tests, check the Parser can interpret the `AppendOperator` correctly - This will verify the NewCommand
 3. Test at the boundary of the executer, should check that only redirects for stdout are landing in the file rather than stderr
 4. Do the same checks with `1>>` which is explict
