@@ -44,12 +44,38 @@ func TestStandardErrorRedirectOperator(t *testing.T) {
 }
 
 func TestStandardOutRedirectOperator(t *testing.T) {
-	t.Run("ShouldStdOutWriteToFile", func(t *testing.T) {
+	t.Run("WritesStdoutToFile", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Chdir(dir)
 		var stdout, stderr bytes.Buffer
 		// GIVEN an input line cmd with redirect operator > and file f1 that does not exist
 		input := "echo hello > stdout.txt"
+
+		// WHEN executing line
+		err := execute(input, &stdout, &stderr)
+		// THEN file is created and stdout is written to f1
+		if err != nil {
+			t.Fatalf("should not error: %v", err)
+		}
+
+		got, err := os.ReadFile("stdout.txt")
+		want := "hello\n"
+
+		if err != nil {
+			t.Fatalf("could not open file: %v", err)
+		}
+
+		// Check the content
+		if string(got) != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+	t.Run("CreatesAndAppendsToFile", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		var stdout, stderr bytes.Buffer
+		// GIVEN an input line cmd with redirect operator >> and file f1 that does not exist
+		input := "echo hello >> stdout.txt"
 
 		// WHEN executing line
 		err := execute(input, &stdout, &stderr)
