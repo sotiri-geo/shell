@@ -38,6 +38,7 @@ var FDbyRedirectOperator = map[string]byte{
 	RedirectStdOut:       FDStdOut,
 	RedirectStdErr:       FDStdErr,
 	RedirectAppendStdOut: FDStdOut,
+	RedirectAppendStdErr: FDStdErr,
 }
 
 // digitByteToInt returns the integer representation of the ascii like digit

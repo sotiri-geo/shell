@@ -725,6 +725,7 @@ In this first implementation, we will handle redirecting `>>` standard output, s
 
 With `2>>` implementation:
 * Start with Tokenizer tests
+* Then Parser tests
 
 ## Context - The `2>>` Operator
 
@@ -740,7 +741,6 @@ The `2>>` operator appends the standard error of a command to a file. Unlike `2>
 ## Todo 
 
 * Similar to the already existing `1>>` operator, extend the tests for `2>>` and rewire to handle for stderr
-    * Then Parser tests
     * Then REPL tests
 
 ## Tech debt
