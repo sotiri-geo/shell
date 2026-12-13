@@ -53,8 +53,8 @@ func (t TokenKind) String() string {
 	switch t {
 	case Word:
 		return "Word"
-	case Operator:
-		return "Operator"
+	case OverwriteOperator:
+		return "OverwriteOperator"
 	default:
 		return "Unknown"
 	}
@@ -63,7 +63,7 @@ func (t TokenKind) String() string {
 const (
 	_ TokenKind = iota
 	Word
-	Operator
+	OverwriteOperator
 )
 
 type Token struct {
@@ -181,21 +181,22 @@ func (t *tokenizer) skipSpaces() {
 func (t *tokenizer) readRedirects(char byte) (found bool) {
 	if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
+		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
 		t.advance()
 		t.advance()
 		return true
 	}
 	if char == FDStdErr && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectStdErr, Kind: Operator})
+		t.args = append(t.args, Token{Value: RedirectStdErr, Kind: OverwriteOperator})
 		t.advance()
 		t.advance()
 		return true
 	}
 	if char == '>' {
+		// Here we would need to check if the operator is AppendOperator
 		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
+		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
 		t.advance()
 		return true
 	}
@@ -279,7 +280,7 @@ func NewCommand(tokens []Token) (Command, error) {
 	// First WORD is reserved as cmd
 	for i := 1; i < len(tokens); i++ {
 		// Create Redirect, the next WORD is the filename
-		if tokens[i].Kind == Operator {
+		if tokens[i].Kind == OverwriteOperator {
 			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
 				if fd, exists := FDbyRedirectOperator[tokens[i].Value]; exists {
 					redirects = []Redirect{

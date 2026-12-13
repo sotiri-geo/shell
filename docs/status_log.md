@@ -674,3 +674,42 @@ cat: nonexistent: No such file or directory
 * Test tokenizer with operators as inputs: try various edgecases `1>`, `>`, `2>`, `N>`
 * Wire it up in execute - Write a test on that boundary - Do some further reasoning/investigation as to what we might want to check here
 * Wire this up in execute - Potentially another test
+
+
+## 13-12-26
+
+## Context - The `>>` Operator
+
+The `>>` operator "appends" the standard output of a command to a file. 
+
+* Unlike `>` which overwrites the file, `>>` adds the output to the end of the file and preseves any existing content.
+* If the file does not exist, then the file is created (as with `>`), if it does exist then it adds the content to the end.
+
+
+## Example 
+
+$ echo first >> output.txt
+$ echo second >> output.txt
+$ cat output.txt
+first
+second
+
+In this first implementation, we will handle redirecting `>>` standard output, so `1>>` and `>>` are equivalent operations.
+
+
+## Contract
+
+* Commands with `>>` operator append their stdout to file
+* Commands with `1>>` and `>>` are equivalent operations
+* `>>` will append to an existing file 
+* `>>` will create a file if it does not exist
+
+# Reasoning/Exploration
+
+* The tokenizer doesn't know about `>>` as an operator, so we will need to add identification logic here
+* The Parser (ParseLine), will forward the tokens to NewCommand, which is responsible for constructing Redirects from tokens
+* The caller (NewCommand) - Knows nothing about specific types of operators, it just knows to check tokens.Kind == Operator, which it uses to constructe Redirects from - but totally ignores the `Append` field.
+* I would think that being able to signal to downstream callers that the token is a different type of Operator, i.e. `AppendOperator`.
+* This would then need a refactor of the existing Operator - So the existing one could be named `OverwriteOperator`
+* Cautious this is becoming bloated in the construction of the redirect within NewCommand - this will need refatoring into smaller testable components
+

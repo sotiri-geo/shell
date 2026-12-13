@@ -25,7 +25,7 @@ func TestParseLineWithRedirects(t *testing.T) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
-	t.Run("IgnoresQuotedOperator", func(t *testing.T) {
+	t.Run("IgnoresQuotedOverwriteOperator", func(t *testing.T) {
 		// GIVEN an input line with a quoted ">"
 		input := `echo hello ">" output.txt`
 		want := Command{
@@ -42,7 +42,7 @@ func TestParseLineWithRedirects(t *testing.T) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
-	t.Run("RejectsOperatorWithNoFile", func(t *testing.T) {
+	t.Run("RejectsOverwriteOperatorWithNoFile", func(t *testing.T) {
 		// GIVEN an input line with > as last character
 		input := "echo hello >"
 		// WHEN parsing input
@@ -52,7 +52,7 @@ func TestParseLineWithRedirects(t *testing.T) {
 			t.Errorf("incorrect err: %v", err)
 		}
 	})
-	t.Run("ReturnsWithExplictStdOutputOperator", func(t *testing.T) {
+	t.Run("ReturnsWithExplictStdOutputOverwriteOperator", func(t *testing.T) {
 		input := "echo hello 1> output.txt"
 		want := Command{
 			Name:      "echo",
@@ -166,7 +166,7 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-func TestTokenizationOperators(t *testing.T) {
+func TestTokenizationOverwriteOperators(t *testing.T) {
 	testCases := []struct {
 		name  string
 		input string
@@ -186,7 +186,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>", // `>` converts to `1>`
-					Kind:  Operator,
+					Kind:  OverwriteOperator,
 				},
 				{
 					Value: "output.txt",
@@ -208,7 +208,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>",
-					Kind:  Operator,
+					Kind:  OverwriteOperator,
 				},
 				{
 					Value: "output.txt",
@@ -230,7 +230,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "2>",
-					Kind:  Operator,
+					Kind:  OverwriteOperator,
 				},
 				{
 					Value: "output.txt",
@@ -256,7 +256,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>",
-					Kind:  Operator,
+					Kind:  OverwriteOperator,
 				},
 				{
 					Value: "output.txt",
