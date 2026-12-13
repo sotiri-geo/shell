@@ -41,6 +41,76 @@ func TestStandardErrorRedirectOperator(t *testing.T) {
 			t.Errorf("stdout: got %q, want %q", stdout, wantStdout)
 		}
 	})
+	t.Run("CreatesNonExistentFileAndAppends", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		// GIVEN command c1
+		writeFixture(t, dir, "partial", "#!/bin/sh\necho hello\necho world >&2\nexit 1\n", PermExecutable)
+		t.Chdir(dir)
+		// GIVEN an input line cmd with redirect operator 2>> and file f1 that does not exist
+		input := "partial 2>> stderr.txt\n"
+
+		// WHEN executing line
+		stdout, stderr := mustRunShell(t, input)
+
+		if stderr != "" {
+			t.Fatalf("stderr should be empty: got %q", stderr)
+		}
+		// THEN file is created and stderr is written to f1
+		got, err := os.ReadFile("stderr.txt")
+		want := "world\n"
+
+		if err != nil {
+			t.Fatalf("could not open file: %v", err)
+		}
+
+		// Check the content
+		if string(got) != want {
+			t.Errorf("file content: got %q, want %q", got, want)
+		}
+
+		if wantOut := "$ hello\n$ "; stdout != wantOut {
+			t.Errorf("stdout: got %q, want %q", stdout, wantOut)
+		}
+	})
+	t.Run("AppendsOnlyStdErrContentToExistingFile", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		// GIVEN file f1
+		writeFixture(t, dir, "output.txt", "hello\n", PermReadWrite)
+		// GIVEN command c1
+		writeFixture(t, dir, "partial", "#!/bin/sh\necho hello\necho world >&2\nexit 1\n", PermExecutable)
+		wantWritten := "hello\nworld\n"
+		// GIVEN input c1 with `2>>` redirect operator stderr to existing file f1
+		input := "partial 2>> output.txt\n"
+
+		// WHEN running REPL
+		stdout, stderr := mustRunShell(t, input)
+
+		// THEN
+		// - stderr should append to f1
+		// - stdout should write to console
+		// - neither leak
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("file should exist: %v", err)
+		}
+
+		if string(got) != wantWritten {
+			t.Errorf("incorrect data written to file: got %q, want %q", string(got), wantWritten)
+		}
+
+		// REPL output includes prompt
+		if wantOut := "$ hello\n$ "; stdout != wantOut {
+			t.Errorf("stdout = %q, want %q", stdout, wantOut)
+		}
+
+		if wantErr := ""; stderr != wantErr {
+			t.Errorf("stderr = %q, want %q", stderr, wantErr)
+		}
+	})
 }
 
 func TestStandardOutRedirectOperator(t *testing.T) {
