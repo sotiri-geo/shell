@@ -34,8 +34,9 @@ const (
 )
 
 var FDbyRedirectOperator = map[string]byte{
-	RedirectStdOut: FDStdOut,
-	RedirectStdErr: FDStdErr,
+	RedirectStdOut:       FDStdOut,
+	RedirectStdErr:       FDStdErr,
+	RedirectAppendStdOut: FDStdOut,
 }
 
 // digitByteToInt returns the integer representation of the ascii like digit
@@ -296,16 +297,30 @@ func NewCommand(tokens []Token) (Command, error) {
 	if len(tokens) == 0 {
 		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
 	}
-
 	name := tokens[0]
-
 	args := make([]string, 0, len(tokens))
-	// Only two types of redirect operators
 	var redirects []Redirect
 
-	// First WORD is reserved as cmd
 	for i := 1; i < len(tokens); i++ {
-		// Create Redirect, the next WORD is the filename
+		// Append operator `>>`
+		if tokens[i].Kind == AppendOperator {
+			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
+				if fd, exists := FDbyRedirectOperator[tokens[i].Value]; exists {
+					redirects = []Redirect{
+						{
+							FD:     int(fd - '0'),
+							Path:   tokens[i+1].Value,
+							Append: true,
+						},
+					}
+					i++
+					continue
+				}
+				return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrFileDescriptorNotFound)
+			}
+		}
+
+		// Overwrite operator `>`
 		if tokens[i].Kind == OverwriteOperator {
 			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
 				if fd, exists := FDbyRedirectOperator[tokens[i].Value]; exists {

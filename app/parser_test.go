@@ -111,7 +111,32 @@ func TestParseLineWithRedirects(t *testing.T) {
 		}
 
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("parsedLine(%q): got %+v, want %+v", input, got, want)
+			t.Errorf("ParsedLine(%q): got %+v, want %+v", input, got, want)
+		}
+	})
+	t.Run("ReturnsWithStdOutputAppendOperator", func(t *testing.T) {
+		// GIVEN input cmd with stdout append redirect to file f1
+		input := "echo hello >> output.txt"
+		want := Command{
+			Name: "echo",
+			Args: []string{"hello"},
+			Redirects: []Redirect{
+				{
+					FD:     1,
+					Path:   "output.txt",
+					Append: true,
+				},
+			},
+		}
+		// WHEN Parsing
+		got, err := ParseLine(input)
+		// THEN Command with Redirect Operator with Append set to True
+		if err != nil {
+			t.Fatalf("should not fail: %v", err)
+		}
+
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ParsedLine(%q): got %+v, want %+v", input, got, want)
 		}
 	})
 }
