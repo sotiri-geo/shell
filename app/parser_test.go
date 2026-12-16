@@ -55,6 +55,16 @@ func TestParseLineWithRedirects(t *testing.T) {
 			t.Errorf("incorrect err: %v", err)
 		}
 	})
+	t.Run("RejectsAppendOperatorWithNoFile", func(t *testing.T) {
+		// GIVEN an input line with > as last character
+		input := "echo hello >>"
+		// WHEN parsing input
+		_, err := ParseLine(input)
+		// THEN raises an ErrNoFileDefined
+		if !errors.Is(err, ErrNoFileDefined) {
+			t.Errorf("incorrect err: %v", err)
+		}
+	})
 	t.Run("ReturnsWithExplictStdOutputOverwriteOperator", func(t *testing.T) {
 		// GIVEN an input line with the explicit 1> operator and a filename
 		input := "echo hello 1> output.txt"

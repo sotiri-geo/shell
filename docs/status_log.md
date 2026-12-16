@@ -772,7 +772,7 @@ Why first: refactoring means changing structure while keeping behaviour. You can
 * Context: in `NewCommand` the `AppendOperator` branch only returns when a filename follows. With no filename it falls through to `args = append(args, ...)`, so the operator becomes an argument. The `OverwriteOperator` branch returns `ErrNoFileDefined`, so the two branches disagree.
 * Red (`parser_test.go`, next to `RejectsOverwriteOperatorWithNoFile`): `ParseLine("echo hello >>")` returns an error where `errors.Is(err, ErrNoFileDefined)`. Also `2>>` and `1>>`.
 * Green: return `ErrSyntax`/`ErrNoFileDefined` from the append branch too. (Step 7 removes the duplication; do not wait for it.)
-* [ ] Done
+* [x] Done
 
 ### Step 3: a second redirect replaces the first
 

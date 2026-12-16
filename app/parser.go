@@ -333,6 +333,7 @@ func NewCommand(tokens []Token) (Command, error) {
 				}
 				return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrFileDescriptorNotFound)
 			}
+			return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrNoFileDefined)
 		}
 
 		// Overwrite operator `>`
