@@ -29,9 +29,9 @@ func handleEcho(args []string, out io.Writer) error {
 }
 
 // handleType will separate args by whitespace
-// and loop over each string, writing to out whether
-// its an identifiable builtin command or not recognised
-// The builtinTypes table must be consistent with whats matched in execute()
+// and loop over each string, writing cmd output writer
+// each time identifying if an arg element is a builtin
+// or is an external executable found in PATH
 func handleType(args []string, out io.Writer) error {
 	var err error
 	for _, arg := range args {
@@ -42,10 +42,11 @@ func handleType(args []string, out io.Writer) error {
 			}
 		} else {
 			// This needs expanding to search across dir's listed in PATH
-			path, found := findExecutable(arg, "PATH")
-			if found {
-				_, err = fmt.Fprintf(out, "%s is %s\n", arg, path)
-				return err
+			if path, found := findExecutable(arg, "PATH"); found {
+				if _, err = fmt.Fprintf(out, "%s is %s\n", arg, path); err != nil {
+					return err
+				}
+				continue
 			}
 			fmt.Fprintf(out, "%s: not found\n", arg)
 		}

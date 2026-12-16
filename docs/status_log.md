@@ -765,7 +765,7 @@ Why first: refactoring means changing structure while keeping behaviour. You can
 * Context: `type ls echo` prints `ls is /usr/bin/ls` and never reports `echo`. In `handleType` the executable branch does `return err` inside the loop, so the remaining arguments are skipped. The builtin branch correctly carries on.
 * Red (`builtins_test.go`, extend `TestType` or add a case): fixture `mytool` on `PATH`, `handleType([]string{"mytool", "echo"})`. Expect `mytool is <path>\necho is a shell builtin\n`. It should fail with only the first line.
 * Green: write the line and keep looping instead of returning. Return only on a write error.
-* [ ] Done
+* [x] Done
 
 ### Step 2: `echo hi >>` prints `hi 1>>`
 

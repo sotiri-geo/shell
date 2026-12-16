@@ -81,7 +81,7 @@ func TestType(t *testing.T) {
 func TestTypeReportsExecutablePath(t *testing.T) {
 	// GIVEN a directory on PATH with an executable named mytool
 	dir := t.TempDir()
-	executable := writeFixture(t, dir, "mytool", "#!/bin/sh\nexit 0\n", 0o755)
+	executable := writeFixture(t, dir, "mytool", "#!/bin/sh\nexit 0\n", PermExecutable)
 	t.Setenv("PATH", dir)
 
 	testCases := []struct {
@@ -93,6 +93,16 @@ func TestTypeReportsExecutablePath(t *testing.T) {
 			name: "WithOneArg",
 			args: []string{"mytool"},
 			want: fmt.Sprintf("mytool is %s\n", executable),
+		},
+		{
+			name: "FollowedByBuiltinCommand",
+			args: []string{"mytool", "echo"},
+			want: fmt.Sprintf("mytool is %s\necho is a shell builtin\n", executable),
+		},
+		{
+			name: "FollowedByExternalCommand",
+			args: []string{"mytool", "mytool"},
+			want: fmt.Sprintf("mytool is %s\nmytool is %s\n", executable, executable),
 		},
 	}
 
@@ -119,7 +129,7 @@ func TestFindExecutable(t *testing.T) {
 	t.Run("FindsExecutableInFirstDirectory", func(t *testing.T) {
 		// GIVEN the first directory on PATH contains mytool
 		dir := t.TempDir()
-		want := writeFixture(t, dir, command, script, 0o755)
+		want := writeFixture(t, dir, command, script, PermExecutable)
 		t.Setenv("PATH", dir)
 
 		assertExecutablePath(t, command, want)
