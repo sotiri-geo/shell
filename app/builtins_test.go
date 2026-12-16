@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,14 +84,30 @@ func TestTypeReportsExecutablePath(t *testing.T) {
 	executable := writeFixture(t, dir, "mytool", "#!/bin/sh\nexit 0\n", 0o755)
 	t.Setenv("PATH", dir)
 
-	var output bytes.Buffer
-	// WHEN calling handleType with mytool
-	if err := handleType([]string{"mytool"}, &output); err != nil {
-		t.Fatalf("handleType: %v", err)
+	testCases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "WithOneArg",
+			args: []string{"mytool"},
+			want: fmt.Sprintf("mytool is %s\n", executable),
+		},
 	}
-	// THEN type prints the path to mytool
-	if got, want := output.String(), "mytool is "+executable+"\n"; got != want {
-		t.Errorf("output = %q, want %q", got, want)
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			// WHEN calling handleType with mytool
+			if err := handleType(tc.args, &output); err != nil {
+				t.Fatalf("handleType: %v", err)
+			}
+			// THEN type prints the path to mytool
+			if got := output.String(); got != tc.want {
+				t.Errorf("output = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
