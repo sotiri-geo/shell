@@ -739,9 +739,213 @@ The `2>>` operator appends the standard error of a command to a file. Unlike `2>
 * `>>` will create a file if it does not exist
 
 
+## 16-12-26
+
+We have identified further refactoring needing to be completed after a review.
+
 ## Todo 
 
+Source: a read-through of `app/*.go` on 16-12-26. The bugs below were confirmed by running the built shell, not just by reading.
 
-## Tech debt
+**How to work each step**
 
-* Refactor main_test so they all call from runShell rather than execute for consistent testing behavioural tests
+1. Predict what the test will do, then write it and run it. A red test that fails for the wrong reason is worse than none (see 11-12 and the missing `\n` on test input).
+2. Make the smallest change that turns it green.
+3. Run `go test ./...` and `go vet ./...`, then commit.
+4. Refactor steps are different: the *behaviour* tests must stay green throughout. Only tests that pin internals (e.g. token kinds) may change, and you change those first.
+
+Use bash as the oracle for expected behaviour, e.g. `printf 'echo x > f1 2> f2\n' | bash`.
+
+## Part 1: Bugs (fix first, one red test each, smallest first)
+
+Why first: refactoring means changing structure while keeping behaviour. You can only prove that for behaviour a test pins down. These six are places where behaviour is currently wrong.
+
+### Step 1: `type` stops after the first executable
+
+* Context: `type ls echo` prints `ls is /usr/bin/ls` and never reports `echo`. In `handleType` the executable branch does `return err` inside the loop, so the remaining arguments are skipped. The builtin branch correctly carries on.
+* Red (`builtins_test.go`, extend `TestType` or add a case): fixture `mytool` on `PATH`, `handleType([]string{"mytool", "echo"})`. Expect `mytool is <path>\necho is a shell builtin\n`. It should fail with only the first line.
+* Green: write the line and keep looping instead of returning. Return only on a write error.
+* [ ] Done
+
+### Step 2: `echo hi >>` prints `hi 1>>`
+
+* Context: in `NewCommand` the `AppendOperator` branch only returns when a filename follows. With no filename it falls through to `args = append(args, ...)`, so the operator becomes an argument. The `OverwriteOperator` branch returns `ErrNoFileDefined`, so the two branches disagree.
+* Red (`parser_test.go`, next to `RejectsOverwriteOperatorWithNoFile`): `ParseLine("echo hello >>")` returns an error where `errors.Is(err, ErrNoFileDefined)`. Also `2>>` and `1>>`.
+* Green: return `ErrSyntax`/`ErrNoFileDefined` from the append branch too. (Step 7 removes the duplication; do not wait for it.)
+* [ ] Done
+
+### Step 3: a second redirect replaces the first
+
+* Context: both branches do `redirects = []Redirect{{...}}`, which builds a new slice each time. `echo x > f1 2> f2` loses `f1`: `x` prints to the terminal and `f1` is never created. This is the usual `cmd > out 2> err` form.
+* Red (two levels):
+  * `ParseLine("echo x > f1 2> f2")` returns two redirects, FD 1 to `f1` and FD 2 to `f2`
+  * REPL: `partial > out.txt 2> err.txt` with a fixture that writes to both streams. `out.txt` is `"out\n"`, `err.txt` is `"err\n"`, stdout is `"$ $ "`.
+* Green: `redirects = append(redirects, Redirect{...})`.
+* Also test `echo a > f1 > f2`. Bash creates both files and writes to `f2`, and ours should match.
+* [ ] Done
+
+### Step 4: `cd` with no arguments panics
+
+* Context: the registry in `init()` has `handleCd(args[0], out)`, so `cd` alone is an index out of range and kills the shell. This is the "let `handleCd` validate its own args" note from 06-12.
+* Decide the contract first. In bash, `cd` with no arguments goes to `$HOME`, and you already handle `~`.
+* Red: `mustRunShell(t, "cd\necho after\n")` does not panic and `echo after` runs. Add the `HOME` case: `t.Setenv("HOME", dir)`, then `cd`, then `pwd` prints `dir`.
+* Green: the minimal fix is to check `len(args)` in the closure. The better fix is Step 9, where `handleCd` takes `args []string` itself.
+* [ ] Done
+
+### Step 5: `cd` to a file exits the whole shell
+
+* Context: `handleCd` handles only `os.ErrNotExist`. `cd /etc/passwd` gives `ENOTDIR`, which is returned as a raw error, and `run()` treats unknown errors as fatal: `running shell program: chdir /etc/passwd: not a directory`. This is the same class of bug as 08-11 and 04-12 ("returning errors exits the shell").
+* The question to ask: is this a user mistake or a shell failure? A user mistake gets a message and a new prompt. Only a failure of the shell itself ends the loop.
+* Red: create a regular file in `t.TempDir()`, run `cd <file>\necho after\n`. Expect `cd: <file>: Not a directory` and `after`. A table case in `TestCd` covers the handler too. Also permission denied (`0o000` directory).
+* Green: handle other errors in `handleCd`: print `cd: <dir>: <reason>` and return `nil`. Go's messages are lowercase (`not a directory`), so decide whether to map `ENOTDIR` and `EACCES` to bash's wording like you did for `ENOENT`. Step 9 moves this message to stderr.
+* [ ] Done
+
+### Step 6: a digit in the middle of a word is treated as an fd
+
+* Context: `echo a1> f` writes `a` to `f`. `readRedirects` takes any `1` or `2` followed by `>` as an fd, even when it ends a word. `echo file2>out` would redirect *stderr*. An fd digit only counts at the start of a word.
+* Red: the tokenizer gives `echo`, `a1` (Word), `>` (operator), `f` for `echo a1> f`. REPL: `echo a1> f` gives `f` containing `"a1\n"`. Also `echo 1>f` and `echo x 2>f` still redirect (digit at the start of a word).
+* Green: only match the digit forms when `t.word.Len() == 0`. Step 8 builds this rule into the table-driven version.
+* Known edge case, note only: a quoted digit (`'1'> f`) should not count, but the word buffer does not remember quoting.
+* [ ] Done
+
+## Part 2: Refactors (behaviour stays the same)
+
+### Step 7: one `Operator` kind, parse the lexeme once
+
+* Context: `OverwriteOperator` and `AppendOperator` make `NewCommand` repeat the same branch twice, and `FDbyRedirectOperator` plus `int(fd - '0')` add a second conversion. `digitByteToInt` already exists and is unused. `ErrFileDescriptorNotFound` guards a state the tokenizer can never produce; the types should make it impossible instead.
+* Red: this changes tokens, so tests that pin token *kinds* change first. In `TestTokenizationOperators` expect `Kind: Operator` for every operator. Add a table test for a new helper:
+  ```go
+  func parseOperator(lexeme string) (fd int, appendMode bool)
+  // ">" -> 1,false  "1>" -> 1,false  "2>" -> 2,false  ">>" -> 1,true  "2>>" -> 2,true
+  ```
+* Green: collapse the kinds, add `parseOperator` (use `digitByteToInt`) and shrink the loop:
+  ```go
+  if tok.Kind != Operator { args = append(args, tok.Value); continue }
+  if i+1 >= len(tokens) || tokens[i+1].Kind != Word { return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrNoFileDefined) }
+  fd, app := parseOperator(tok.Value)
+  redirects = append(redirects, Redirect{FD: fd, Path: tokens[i+1].Value, Append: app})
+  i++
+  ```
+  Delete `FDbyRedirectOperator`, `ErrFileDescriptorNotFound`, `AppendOperator` and `OverwriteOperator`. All the `ParseLine` and REPL behaviour tests must stay green without edits.
+* [ ] Done
+
+### Step 8: make `readRedirects` data-driven
+
+* Context: six near-identical `if` blocks with index arithmetic (`t.pos+2 < len(t.input)`). Matching the longest operator first with `strings.HasPrefix` removes the arithmetic, and a new operator becomes one entry in a slice.
+  ```go
+  var operators = []string{"1>>", "2>>", ">>", "1>", "2>", ">"} // longest first
+
+  func (t *tokenizer) readOperator() bool {
+      rest := t.input[t.pos:]
+      for _, op := range operators {
+          if !strings.HasPrefix(rest, op) { continue }
+          if op[0] != '>' && t.word.Len() > 0 { continue } // a digit is an fd only at the start of a word
+          t.flushWord()
+          t.tokens = append(t.tokens, Token{Value: op, Kind: Operator})
+          t.pos += len(op)
+          return true
+      }
+      return false
+  }
+  ```
+* Red: none needed. This is a pure refactor, so the tokenizer table (including `echo 1`, `echo a1> f` and `>>` cases from Steps 1 to 6) is the safety net. If a case you care about is missing, add it first.
+* Green: replace `readRedirects`, rerun everything.
+* [ ] Done
+
+### Step 9: uniform builtin signature, and stderr for builtins
+
+* Context: `exit`, `pwd` and `cd` need closure adapters because their handlers have different shapes. `cd` also writes its error to stdout, so `cd /missing > f` puts the error inside the file.
+* Red: `cd /missing > f.txt` gives an empty file and the message on stderr. `mustRunShell` returns `stderr`, so it fits the pattern from `ShouldWritesStdoutToFileAndStdErrToConsole`.
+* Green: `type builtin func(args []string, stdout, stderr io.Writer) error` for every handler. Each handler validates its own args (this finishes Step 4). Policy to apply: report user mistakes to stderr and return `nil`; return an error only when the shell cannot continue.
+* [ ] Done
+
+### Step 10: one place for "can the REPL recover?"
+
+* Context: `run()` lists `ErrSyntax`, `ErrRedirect` and `ErrExternalCommand` inline. That is the third one, which is the point you said you would abstract at.
+* Red: none (pure refactor). The `Continues...` rows in `TestRun` cover it.
+* Green: `func isRecoverable(err error) bool` using `errors.Is`. Consider moving the `error: ...` print to stderr in the same change (then give the `TestRun` table a `wantStderr` field).
+* [ ] Done
+
+### Step 11: extract `applyRedirects` from `execute`
+
+* Context: `execute` parses, opens files, wires streams and dispatches. A `defer` in the loop keeps every file open until the function returns, and the `Close` error is ignored.
+* Red: unit tests on the new function with `t.TempDir()`: creates a file, truncates an existing one, appends, FD 2 replaces the stderr writer, error on a missing directory (and the earlier files are closed).
+  ```go
+  func applyRedirects(rs []Redirect, stdout, stderr io.Writer) (outW, errW io.Writer, cleanup func(), err error)
+  ```
+* Green: move the loop, call `defer cleanup()` once in `execute`. Also tidy: `return builtinCmd(...)`, and `return nil` instead of the trailing `return err`.
+* This revisits the 11-12 decision not to separate the redirect handler. That was right then because only `>` existed. With `2>`, `>>` and `2>>` it is now justified.
+* [ ] Done
+
+### Step 12: `runCommand` and `findExecutable`
+
+* Context:
+  * `findExecutable` resolves the path, then `exec.Command(filepath.Base(execPath))` makes Go search `PATH` again and ignores your result. Since Go 1.19, running a command found through a relative `PATH` entry such as `.` fails with `exec.ErrDot`.
+  * The permission check `Perm() == 0o755` accepts only that exact mode (so `0o775` and `0o700` scripts are "not found"), and it accepts a *directory* with mode `0o755`.
+* Red (predict each result, then confirm it fails): fixtures with modes `0o700` and `0o775` are found; a directory named like the command is skipped; `PATH="."` with a fixture runs through `runCommand`.
+* Green:
+  ```go
+  execPath, ok := findExecutable(name, "PATH")
+  if !ok { return false, nil }                      // guard clause, happy path unindented
+  cmd := exec.Command(execPath, arg...)
+  cmd.Args[0] = name                                // argv[0] as typed, like bash
+  ```
+  and `!fi.IsDir() && fi.Mode()&0o111 != 0` in the check. Move `findExecutable` from `builtins.go` to `external.go`, where it is used.
+* [ ] Done
+
+## Part 3: Polish (small, do after the above)
+
+* [ ] `errors.Is(err, io.EOF)` instead of `err != io.EOF` in `run()`
+* [ ] The `"prompt error"` branch writes to the writer that just failed. Return the error instead.
+* [ ] `fmt.Errorf("%w:%w", ...)` is missing a space in two places (message reads `illegal syntax provided:no file defined`)
+* [ ] `backslashEscapes` is rebuilt per tokenizer but is constant: package-level var, or `strings.IndexByte("$`\"\\", c) >= 0`
+* [ ] `readEscape` checks `eof()` and then `found` from `peek()` again, which can never be false. Remove the second check.
+* [ ] The `t.advance()` after the unclosed-quote loops does nothing useful
+* [ ] Rename `tokenizer.args` to `tokens`, and the `args` parameter of `tokenizeLine` to `line`
+* [ ] Remove unused identifiers (`staticcheck` will list them): `ErrEndOfInputArg`, `digitByteToInt` if it is still unused
+* [ ] Exported names in `package main` (`ParseLine`, `NewCommand`, `Token`, `NewTokenizer`) cannot be imported by anything. Either unexport them, or move the parser into its own package (e.g. `app/parser`) where exported names mean something. `NewTokenizer` also returns an unexported type.
+* [ ] `PermReadWrite` and `PermExecutable` live in `builtins.go` but serve `main.go`, `findExecutable` and the test fixtures. Name them by purpose (`defaultFileMode`) and put them next to their use.
+* [ ] Typos in output and comments: "runnning", "recieved", "dependecy", "Explictly". The comment "Ignore grouping ExitErros to ErrExternalCommand" says the opposite of what the code does.
+* [ ] `ErrRedirect` is an execution error but lives in `parser.go`. Group each sentinel error with the code that returns it.
+
+## Questions to ask at each step
+
+* What test pins the current behaviour before I move this code?
+* Is this a user mistake or a shell failure? (decides recoverable vs fatal)
+* Which layer owns this decision: tokenizer, parser or executor?
+* Can this state actually exist? If not, make the types prevent it instead of defending against it.
+* Is this chain of `if`s really a table?
+* What does bash do with the same line?
+* Is scanning bytes safe here? Yes: UTF-8 continuation bytes never equal ASCII, and every special character you match is ASCII, so multi-byte characters pass through `WriteByte` intact.
+* What is the blast radius if I change this signature?
+
+## Further reading (mapped to the steps)
+
+**Errors (Steps 5, 9, 10, 12)**
+* Go blog, Working with Errors in Go 1.13: https://go.dev/blog/go1.13-errors (`errors.Is` / `errors.As`, wrapping)
+* `errors` package docs, including `AsType` and wrapping with several `%w`: https://pkg.go.dev/errors
+* Go Code Review Comments, error strings and handling errors: https://go.dev/wiki/CodeReviewComments
+
+**Writing idiomatic Go (Parts 2 and 3)**
+* Effective Go: https://go.dev/doc/effective_go (control structures, naming, interfaces)
+* Go Code Review Comments: https://go.dev/wiki/CodeReviewComments (package names, receiver names, `Is`/`As`, avoiding stutter)
+* Go Proverbs: https://go-proverbs.github.io/
+
+**Tokenizers and parsers (Steps 6 to 8)**
+* Crafting Interpreters, "Scanning": https://craftinginterpreters.com/scanning.html (the same lexer and parser split you have; look at how it handles two-character operators like `>=`)
+* Rob Pike, Lexical Scanning in Go (talk): https://go.dev/talks/2011/lex.slide
+* Go blog, Strings, bytes, runes and characters in Go: https://go.dev/blog/strings (why byte scanning is safe for UTF-8)
+
+**Shell behaviour (Steps 2, 3, 5, 6)**
+* POSIX Shell Command Language, 2.7 Redirection: https://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html#tag_18_07
+* Bash manual, Redirections: https://www.gnu.org/software/bash/manual/bash.html#Redirections
+
+**Running commands (Step 12)**
+* `os/exec` docs (`ErrDot`, `ExitError`, what happens when `Stdout` is an `*os.File`): https://pkg.go.dev/os/exec
+* Go blog, Command PATH security in Go: https://go.dev/blog/path-security
+
+**Testing and refactoring (all steps)**
+* Go blog, Using Subtests and Sub-benchmarks: https://go.dev/blog/subtests
+* Go wiki, Table Driven Tests: https://go.dev/wiki/TableDrivenTests
+* Book: Michael Feathers, *Working Effectively with Legacy Code* (the chapters on characterisation tests: pin what the code does *now* before you change it)
+* Book: Martin Fowler, *Refactoring* (small steps, one structural change at a time, tests green throughout)
