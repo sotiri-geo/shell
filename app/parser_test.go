@@ -9,6 +9,7 @@ import (
 
 func TestParseLineWithRedirects(t *testing.T) {
 	t.Run("ReturnsStandardOuputRedirectWithFilename", func(t *testing.T) {
+		// GIVEN an input line with the > operator and a filename
 		input := "echo hello > output.txt"
 		want := Command{
 			Name:      "echo",
@@ -16,11 +17,13 @@ func TestParseLineWithRedirects(t *testing.T) {
 			Redirects: []Redirect{{FD: 1, Path: "output.txt"}},
 		}
 
+		// WHEN parsing the line
 		got, err := ParseLine(input)
 		if err != nil {
 			t.Fatalf("should not fail: %v", err)
 		}
 
+		// THEN the command has an FD 1 redirect to the file and the operator is not an argument
 		if !reflect.DeepEqual(want, got) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
@@ -47,12 +50,13 @@ func TestParseLineWithRedirects(t *testing.T) {
 		input := "echo hello >"
 		// WHEN parsing input
 		_, err := ParseLine(input)
-		// THEN raises an ErrSyntax
+		// THEN raises an ErrNoFileDefined
 		if !errors.Is(err, ErrNoFileDefined) {
 			t.Errorf("incorrect err: %v", err)
 		}
 	})
 	t.Run("ReturnsWithExplictStdOutputOverwriteOperator", func(t *testing.T) {
+		// GIVEN an input line with the explicit 1> operator and a filename
 		input := "echo hello 1> output.txt"
 		want := Command{
 			Name:      "echo",
@@ -60,16 +64,19 @@ func TestParseLineWithRedirects(t *testing.T) {
 			Redirects: []Redirect{{FD: 1, Path: "output.txt"}},
 		}
 
+		// WHEN parsing the line
 		got, err := ParseLine(input)
 		if err != nil {
 			t.Fatalf("should not fail: %v", err)
 		}
 
+		// THEN the result is the same as for > and the 1 is not an argument
 		if !reflect.DeepEqual(want, got) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
 	t.Run("AppendsToArgsAfterFilename", func(t *testing.T) {
+		// GIVEN an input line with a word after the redirect filename
 		input := "echo hello > output.txt again"
 		want := Command{
 			Name:      "echo",
@@ -77,11 +84,13 @@ func TestParseLineWithRedirects(t *testing.T) {
 			Redirects: []Redirect{{FD: 1, Path: "output.txt"}},
 		}
 
+		// WHEN parsing the line
 		got, err := ParseLine(input)
 		if err != nil {
 			t.Fatalf("should not fail: %v", err)
 		}
 
+		// THEN the extra word is kept as an argument after the earlier ones
 		if !reflect.DeepEqual(want, got) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
@@ -200,11 +209,15 @@ func TestParseLine(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN the case's input line
+
+			// WHEN parsing it
 			got, err := ParseLine(tc.input)
 			if err != nil {
 				t.Fatalf("should not error: %v", err)
 			}
 
+			// THEN the command name and arguments match the expected ones
 			if got.Name != tc.want.Name {
 				t.Errorf("got command: %q, want %q", got.Name, tc.want.Name)
 			}
@@ -384,11 +397,15 @@ func TestTokenizationOperators(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN the case's input line
+
+			// WHEN tokenizing it
 			got, err := tokenizeLine(tc.input)
 			if err != nil {
 				t.Fatalf("should not error: %v", err)
 			}
 
+			// THEN the tokens, including their kinds, match the expected ones
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("tokens mismatch: got %v, want %v", got, tc.want)
 			}
@@ -426,6 +443,8 @@ func TestTokenizationUnquoted(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN the case's unquoted input line
+			// (WHEN and THEN are in assertTokenizedOutput)
 			assertTokenizedOutput(t, tc.input, tc.want)
 		})
 	}
@@ -496,6 +515,8 @@ func TestTokenizationSingleQuoted(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN the case's input line with single quotes
+			// (WHEN and THEN are in assertTokenizedOutput)
 			assertTokenizedOutput(t, tc.input, tc.want)
 		})
 	}

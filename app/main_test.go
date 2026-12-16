@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,55 +116,49 @@ func TestStandardErrorRedirectOperator(t *testing.T) {
 
 func TestStandardOutRedirectOperator(t *testing.T) {
 	t.Run("WritesStdoutToFile", func(t *testing.T) {
-		dir := t.TempDir()
-		t.Chdir(dir)
-		var stdout, stderr bytes.Buffer
+		t.Chdir(t.TempDir())
 		// GIVEN an input line cmd with redirect operator > and file f1 that does not exist
-		input := "echo hello > stdout.txt"
+		input := "echo hello > stdout.txt\n"
 
-		// WHEN executing line
-		err := execute(input, &stdout, &stderr)
+		// WHEN running line
+		stdout, _ := mustRunShell(t, input)
+
 		// THEN file is created and stdout is written to f1
-		if err != nil {
-			t.Fatalf("should not error: %v", err)
-		}
-
 		got, err := os.ReadFile("stdout.txt")
-		want := "hello\n"
-
 		if err != nil {
 			t.Fatalf("could not open file: %v", err)
 		}
 
-		// Check the content
-		if string(got) != want {
-			t.Errorf("got %q, want %q", got, want)
+		if want := "hello\n"; string(got) != want {
+			t.Errorf("file content: got %q, want %q", got, want)
+		}
+
+		// - nothing leaks to the console and the shell reports no error
+		if want := "$ $ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 	})
 	t.Run("CreatesNonExistentFileAndAppends", func(t *testing.T) {
-		dir := t.TempDir()
-		t.Chdir(dir)
-		var stdout, stderr bytes.Buffer
+		t.Chdir(t.TempDir())
 		// GIVEN an input line cmd with redirect operator >> and file f1 that does not exist
-		input := "echo hello >> stdout.txt"
+		input := "echo hello >> stdout.txt\n"
 
-		// WHEN executing line
-		err := execute(input, &stdout, &stderr)
+		// WHEN running line
+		stdout, _ := mustRunShell(t, input)
+
 		// THEN file is created and stdout is written to f1
-		if err != nil {
-			t.Fatalf("should not error: %v", err)
-		}
-
 		got, err := os.ReadFile("stdout.txt")
-		want := "hello\n"
-
 		if err != nil {
 			t.Fatalf("could not open file: %v", err)
 		}
 
-		// Check the content
-		if string(got) != want {
-			t.Errorf("got %q, want %q", got, want)
+		if want := "hello\n"; string(got) != want {
+			t.Errorf("file content: got %q, want %q", got, want)
+		}
+
+		// - nothing leaks to the console and the shell reports no error
+		if want := "$ $ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 	})
 
@@ -180,23 +175,23 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 		stdout, stderr := mustRunShell(t, "partial > output.txt\n")
 
 		// THEN
-		// - stdout should write to f1
-		// - stderr should write to console
 		// - neither leak
 		got, err := os.ReadFile("output.txt")
 		if err != nil {
 			t.Fatalf("file should exist: %v", err)
 		}
 
+		// - stdout should write to f1
 		if string(got) != wantWritten {
 			t.Errorf("incorrect data written to file: got %q, want %q", string(got), wantWritten)
 		}
 
-		// REPL output includes prompt
+		// REPL output includes prompt but cmd stdout not included
 		if wantOut := "$ $ "; stdout != wantOut {
 			t.Errorf("stdout = %q, want %q", stdout, wantOut)
 		}
 
+		// - stderr should write to console
 		if wantErr := "err\n"; stderr != wantErr {
 			t.Errorf("stderr = %q, want %q", stderr, wantErr)
 		}
@@ -273,76 +268,127 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 
 func TestRunPassesParsedArgumentsToEcho(t *testing.T) {
 	t.Run("JoinsFragmentsAroundEmptyQuotes", func(t *testing.T) {
+		// GIVEN an echo command with empty quotes between two fragments
+
+		// WHEN running the line
 		stdout, _ := mustRunShell(t, "echo hello''world\n")
 
+		// THEN the fragments are joined into a single argument
 		if want := "$ helloworld\n$ "; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 	})
 
 	t.Run("PreservesSpacesInsideSingleQuotes", func(t *testing.T) {
+		// GIVEN an echo command with a single-quoted argument containing repeated spaces
+
+		// WHEN running the line
 		stdout, _ := mustRunShell(t, "echo 'hello   world'\n")
 
+		// THEN the spaces are preserved
 		if want := "$ hello   world\n$ "; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 	})
 }
 
-func TestExecutePreservesExternalArgumentBoundaries(t *testing.T) {
+func TestRunPreservesExternalArgumentBoundaries(t *testing.T) {
+	// GIVEN an external executable on PATH that prints each argument in angle brackets
 	dir := t.TempDir()
 	writeFixture(t, dir, "print_args", "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n", PermExecutable)
 	t.Setenv("PATH", dir)
 
-	var stdout, stderr bytes.Buffer
-	err := execute("print_args 'x y' z", &stdout, &stderr)
-	if err != nil {
-		t.Fatalf("execute: %v", err)
+	// WHEN running it with a quoted argument containing a space and a plain argument
+	stdout, _ := mustRunShell(t, "print_args 'x y' z\n")
+
+	// THEN the quoted argument is passed as one argument and the plain one as another
+	if want := "$ <x y>\n<z>\n$ "; stdout != want {
+		t.Errorf("stdout = %q, want %q", stdout, want)
 	}
-	if got, want := stdout.String(), "<x y>\n<z>\n"; got != want {
-		t.Errorf("stdout = %q, want %q", got, want)
-	}
+}
+
+func TestExecuteErrors(t *testing.T) {
+	t.Run("RedirectToUnwritablePathReturnsErrRedirect", func(t *testing.T) {
+		// GIVEN a redirect to a file in a directory that does not exist
+		var stdout, stderr bytes.Buffer
+
+		// WHEN executing the line
+		err := execute("echo hi > /no/such/dir/f", &stdout, &stderr)
+
+		// THEN it returns ErrRedirect and the command does not run
+		if !errors.Is(err, ErrRedirect) {
+			t.Errorf("err = %v, want ErrRedirect", err)
+		}
+		if stdout.Len() != 0 {
+			t.Errorf("stdout = %q, want empty", stdout.String())
+		}
+	})
+
+	t.Run("MalformedInputReturnsErrSyntax", func(t *testing.T) {
+		// GIVEN an echo command with an unclosed single quote
+		var stdout, stderr bytes.Buffer
+
+		// WHEN executing the line
+		err := execute("echo 'unclosed", &stdout, &stderr)
+
+		// THEN it returns ErrSyntax
+		if !errors.Is(err, ErrSyntax) {
+			t.Errorf("err = %v, want ErrSyntax", err)
+		}
+	})
 }
 
 func TestRunDispatchesCommands(t *testing.T) {
 	t.Run("DispatchesEcho", func(t *testing.T) {
+		// GIVEN an echo command with two arguments
+
+		// WHEN running the line
 		stdout, _ := mustRunShell(t, "echo Hello World\n")
 
+		// THEN the echo builtin prints the arguments after the prompt
 		if want := "$ Hello World\n$ "; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 	})
 
 	t.Run("DispatchesType", func(t *testing.T) {
+		// GIVEN a type command for a builtin
+
+		// WHEN running the line
 		stdout, _ := mustRunShell(t, "type echo\n")
 
+		// THEN the type builtin reports it as a shell builtin
 		if want := "$ echo is a shell builtin\n$ "; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 	})
 
 	t.Run("TypeReportsEachArgument", func(t *testing.T) {
+		// GIVEN a type command with two builtin names and no trailing newline
+
+		// WHEN running the line
 		stdout, _ := mustRunShell(t, "type echo type")
 
+		// THEN each name is reported, with a single prompt because the input ends at EOF
 		if want := "$ echo is a shell builtin\ntype is a shell builtin\n"; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 	})
 
 	t.Run("ReportsUnknownCommand", func(t *testing.T) {
+		// GIVEN an empty PATH, so no external command can be found
 		t.Setenv("PATH", t.TempDir())
-		// We are not writing the prompt to stderr so ignore from check
+
+		// WHEN running a command that does not exist
 		stdout, stderr := mustRunShell(t, "invalid_command\n")
 
-		// Two empty prompts: First is the invalid command not written to stdout
-		// second empty is the REPL doing the second loop
+		// THEN stdout holds only the two prompts (before and after the command)
+		// and the "command not found" message goes to stderr
 		if stdout != "$ $ " {
-			t.Fatalf("stdout should be empty: got %q", stdout)
+			t.Fatalf("stdout should have two empty prompts: got %q", stdout)
 		}
 
-		want := "invalid_command: command not found\n"
-
-		if stderr != want {
+		if want := "invalid_command: command not found\n"; stderr != want {
 			t.Errorf("got %q, want %q", stderr, want)
 		}
 	})
@@ -438,10 +484,13 @@ func TestRunDispatchesCommands(t *testing.T) {
 	})
 
 	t.Run("ContinuesAfterInvalidExternalCommand", func(t *testing.T) {
+		// GIVEN ls pointed at a path that does not exist, so it exits non-zero
 		t.Chdir(t.TempDir())
 
+		// WHEN running the line
 		stdout, stderr := mustRunShell(t, "ls /nonexistant\n")
 
+		// THEN stderr holds only ls's own message and the shell adds nothing to stdout
 		if wantOut := "$ $ "; stdout != wantOut {
 			t.Errorf("stdout = %q, want %q", stdout, wantOut)
 		}
@@ -514,8 +563,12 @@ func TestRun(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN the case's input lines
+
+			// WHEN running the shell over them
 			stdout, _ := mustRunShell(t, tc.input)
 
+			// THEN stdout is the expected prompts and output
 			if stdout != tc.want {
 				t.Errorf("run(%q) stdout = %q, want %q", tc.input, stdout, tc.want)
 			}

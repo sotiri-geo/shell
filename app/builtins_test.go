@@ -9,16 +9,20 @@ import (
 )
 
 func TestEchoJoinsArguments(t *testing.T) {
+	// GIVEN two arguments, hello and world
 	var output bytes.Buffer
+	// WHEN calling handleEcho with them
 	if err := handleEcho([]string{"hello", "world"}, &output); err != nil {
 		t.Fatalf("handleEcho: %v", err)
 	}
+	// THEN it prints them joined by a space and followed by a newline
 	if got, want := output.String(), "hello world\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
 }
 
 func TestType(t *testing.T) {
+	// GIVEN an empty PATH, so only builtins can be found
 	t.Setenv("PATH", t.TempDir())
 
 	testCases := []struct {
@@ -61,9 +65,11 @@ func TestType(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var output bytes.Buffer
+			// WHEN calling handleType with the case's names
 			if err := handleType(tc.args, &output); err != nil {
 				t.Fatalf("handleType(%q): %v", tc.args, err)
 			}
+			// THEN each name is reported, in order, as a builtin or as not found
 			if got := output.String(); got != tc.want {
 				t.Errorf("output = %q, want %q", got, tc.want)
 			}
