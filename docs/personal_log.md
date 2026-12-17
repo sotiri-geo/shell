@@ -266,3 +266,58 @@ Signal: adding a third return value forced got, _, err := into your existing Tes
 **Tokenising**
 
 Tip: Keep the tokenizer basic/dumb. It should only know if something is either a WORD or an OPERATOR type. Let the parser decide if the word is a File based on the WORD positioning i.e. after an OPERATOR. This keeps your tokenizer simple.
+
+
+## Multiwriter
+
+I was previously stuck on an issuse which involved trying to implement a multi write of a cmd's stdout to different files e.g.:
+
+`echo hello > f1 > f2`
+
+In this case we would want `hello` to be written to both f1 and f2. This turned out to be `zsh` behaviour which is not `bash` or `POSIX` which we are building for in this shell, but it was an interesting issue worth documenting. The issue we had is currently in the wiring of Redirects -> file descriptors -> Creating/Appending Files -> stdout, stderr io.Writers:
+
+
+```go
+	for _, redirect := range cmd.Redirects {
+		f, err := openRedirect(redirect)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrRedirect, err)
+		}
+		defer f.Close()
+		switch redirect.FD {
+		case 1:
+			stdout = f
+		case 2:
+			stderr = f
+		}
+	}
+```
+
+In the case of two `>`, we were overwriting the previous `stdout` file pointer with the next file pointer. I explored two options:
+
+1. Bring in the cmd handlers into the loop. Problem: Mulpitle executions for non-idempotent operations would leave an inconsistent state.
+2. Somehow change the contract with the cmd handlers: have an array of file pointers that could be consumed downstream by the cmd handlers to write to (or something similar). This would act like a dispatcher for writers.
+
+For (2), it seems we can get this for free with the `io.Multiwriter`
+
+```go
+var outs, errs []io.Writer
+for _, r := range cmd.Redirects {
+    f, err := openRedirect(r)
+    // ...
+    switch r.FD {
+    case 1: outs = append(outs, f)
+    case 2: errs = append(errs, f)
+    }
+}
+if len(outs) > 0 { stdout = io.MultiWriter(outs...) }
+if len(errs) > 0 { stderr = io.MultiWriter(errs...) }
+```
+
+- io.MultiWriter(a, b) returns one io.Writer that writes to both, like tee. Handlers still just see an io.Writer, and the command runs once.
+- It's the decorator idea in Go: wrap writers instead of changing who consumes them. It works because io.Writer has one method.
+
+**Costs of MultiWriter**
+- It stops at the first error. If one writer fails, the rest of the list never gets that write.
+- External commands lose the direct handoff. cmd.Stdout is no longer an *os.File, so os/exec makes a pipe and a copying goroutine instead of giving the child the file descriptor. That's fine for correctness, but it's a different mechanism from the single-file case.
+

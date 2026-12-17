@@ -778,11 +778,11 @@ Why first: refactoring means changing structure while keeping behaviour. You can
 
 * Context: both branches do `redirects = []Redirect{{...}}`, which builds a new slice each time. `echo x > f1 2> f2` loses `f1`: `x` prints to the terminal and `f1` is never created. This is the usual `cmd > out 2> err` form.
 * Red (two levels):
-  * `ParseLine("echo x > f1 2> f2")` returns two redirects, FD 1 to `f1` and FD 2 to `f2`
-  * REPL: `partial > out.txt 2> err.txt` with a fixture that writes to both streams. `out.txt` is `"out\n"`, `err.txt` is `"err\n"`, stdout is `"$ $ "`.
+  * `ParseLine("echo x > f1 2> f2")` returns two redirects, FD 1 to `f1` and FD 2 to `f2` << Do this first - Done
+  * REPL: `partial > out.txt 2> err.txt` with a fixture that writes to both streams. `out.txt` is `"out\n"`, `err.txt` is `"err\n"`, stdout is `"$ $ "`. << Done
 * Green: `redirects = append(redirects, Redirect{...})`.
 * Also test `echo a > f1 > f2`. Bash creates both files and writes to `f2`, and ours should match.
-* [ ] Done
+* [x] Done
 
 ### Step 4: `cd` with no arguments panics
 

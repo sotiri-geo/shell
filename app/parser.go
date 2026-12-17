@@ -321,13 +321,11 @@ func NewCommand(tokens []Token) (Command, error) {
 		if tokens[i].Kind == AppendOperator {
 			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
 				if fd, exists := FDbyRedirectOperator[tokens[i].Value]; exists {
-					redirects = []Redirect{
-						{
-							FD:     int(fd - '0'),
-							Path:   tokens[i+1].Value,
-							Append: true,
-						},
-					}
+					redirects = append(redirects, Redirect{
+						FD:     int(fd - '0'),
+						Path:   tokens[i+1].Value,
+						Append: true,
+					})
 					i++
 					continue
 				}
@@ -340,12 +338,11 @@ func NewCommand(tokens []Token) (Command, error) {
 		if tokens[i].Kind == OverwriteOperator {
 			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
 				if fd, exists := FDbyRedirectOperator[tokens[i].Value]; exists {
-					redirects = []Redirect{
-						{
-							FD:   int(fd - '0'),
-							Path: tokens[i+1].Value,
-						},
-					}
+					redirects = append(redirects, Redirect{
+						FD:     int(fd - '0'),
+						Path:   tokens[i+1].Value,
+						Append: false,
+					})
 					i++
 					continue
 				}

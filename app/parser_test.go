@@ -183,6 +183,92 @@ func TestParseLineWithRedirects(t *testing.T) {
 			t.Errorf("ParsedLine(%q): got %+v, want %+v", input, got, want)
 		}
 	})
+
+	// Multiple redirect cases have repeatable setup and assertion patterns
+	testMultipleRedirectCases := []struct {
+		name  string
+		input string
+		want  Command
+	}{
+		{
+			// GIVEN operators: stdout overwrite + stderr append
+			name:  "ReturnsStdOutOverwriteOperatorFollowedByStdErrAppendOperator",
+			input: "echo hello > first 2>> second",
+			want: Command{
+				Name: "echo",
+				Args: []string{"hello"},
+				Redirects: []Redirect{
+					{
+						FD:     1,
+						Path:   "first",
+						Append: false,
+					},
+					{
+						FD:     2,
+						Path:   "second",
+						Append: true,
+					},
+				},
+			},
+		},
+		{
+			// GIVEN operators: stdout append + stderr overwrite
+			name:  "ReturnsStdOutAppendOperatorFollowedByStdErrOverwriteOperator",
+			input: "echo hello >> first 2> second",
+			want: Command{
+				Name: "echo",
+				Args: []string{"hello"},
+				Redirects: []Redirect{
+					{
+						FD:     1,
+						Path:   "first",
+						Append: true,
+					},
+					{
+						FD:     2,
+						Path:   "second",
+						Append: false,
+					},
+				},
+			},
+		},
+		{
+			// GIVEN operators: stdout append + stdout append
+			name:  "ReturnsMultipleRedirectsWithSameType",
+			input: "echo hello > first > second",
+			want: Command{
+				Name: "echo",
+				Args: []string{"hello"},
+				Redirects: []Redirect{
+					{
+						FD:     1,
+						Path:   "first",
+						Append: false,
+					},
+					{
+						FD:     1,
+						Path:   "second",
+						Append: false,
+					},
+				},
+			},
+		},
+	}
+
+	for _, tc := range testMultipleRedirectCases {
+		t.Run(tc.name, func(t *testing.T) {
+			// WHEN parsing
+			got, err := ParseLine(tc.input)
+			// THEN Command returns multiple redirects
+			if err != nil {
+				t.Fatalf("should not fail: %v", err)
+			}
+
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ParsedLine(%q): got %+v, want %+v", tc.input, got, tc.want)
+			}
+		})
+	}
 }
 
 func TestParseLine(t *testing.T) {

@@ -9,6 +9,80 @@ import (
 	"testing"
 )
 
+func TestRunRedirect(t *testing.T) {
+	t.Run("WritesFromDifferentStreamsToSeparateFiles", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		writeFixture(t, dir, "f2", "first\n", PermReadWrite) // existing file f2
+		writeFixture(t, dir, "partial", "#!/bin/sh\necho first\necho second >&2\nexit 1\n", PermExecutable)
+		// GIVEN input redirecting stdout > to f1 and stderr >> to f2
+		input := "partial > f1 2>> f2\n"
+		// WHEN running REPL
+		stdout, stderr := mustRunShell(t, input)
+		// THEN
+		if want := "$ $ "; stdout != want {
+			t.Fatalf("cmd incorrectly written to stdout: got %q, want %q", stdout, want)
+		}
+		if want := ""; stderr != want {
+			t.Fatalf("cmd incorrectly written to stderr: got %q, want %q", stdout, want)
+		}
+		// stdout writes to f1
+		got, err := os.ReadFile("f1")
+		if err != nil {
+			t.Fatalf("should not error when opening file: %v", err)
+		}
+
+		if want := "first\n"; string(got) != want {
+			t.Errorf("f1: got %q, want %q", string(got), want)
+		}
+
+		// stderr writes to f2
+		got, err = os.ReadFile("f2")
+		if err != nil {
+			t.Fatalf("should not error when opening file: %v", err)
+		}
+		if want := "first\nsecond\n"; string(got) != want {
+			t.Errorf("f2: got %q, want %q", string(got), want)
+		}
+	})
+	t.Run("CreatesTwoFilesAndWritesFromSameStream", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		writeFixture(t, dir, "f1", "first\n", PermReadWrite) // existing file f1
+		// GIVEN input redirecting stdout > to f1 and f2
+		input := "echo hello > f1 > f2\n"
+		// WHEN running REPL
+		stdout, stderr := mustRunShell(t, input)
+		// THEN
+		if want := "$ $ "; stdout != want {
+			t.Fatalf("cmd incorrectly written to stdout: got %q, want %q", stdout, want)
+		}
+		if want := ""; stderr != want {
+			t.Fatalf("cmd incorrectly written to stderr: got %q, want %q", stdout, want)
+		}
+		// f1 is truncated as it exists but content is not written to
+		got, err := os.ReadFile("f1")
+		if err != nil {
+			t.Fatalf("should not error when opening file: %v", err)
+		}
+
+		if want := ""; string(got) != want {
+			t.Errorf("f1: got %q, want %q", string(got), want)
+		}
+
+		// stdout writes to f2
+		got, err = os.ReadFile("f2")
+		if err != nil {
+			t.Fatalf("should not error when opening file: %v", err)
+		}
+		if want := "hello\n"; string(got) != want {
+			t.Errorf("f2: got %q, want %q", string(got), want)
+		}
+	})
+}
+
 func TestStandardErrorRedirectOperator(t *testing.T) {
 	t.Run("WritesOnlyStderrToFile", func(t *testing.T) {
 		dir := t.TempDir()
