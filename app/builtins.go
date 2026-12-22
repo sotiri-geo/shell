@@ -65,18 +65,18 @@ func handlePwd(out io.Writer) error {
 	return nil
 }
 
-func handleCd(dir string, out io.Writer) error {
+// handleCd changes to the path defined in the first index of args, the
+// rest are ignored. When args is nil or empty, path is defaulted to $HOME
+func handleCd(args []string) error {
+	if args == nil || len(args) == 0 {
+		return os.Chdir(os.Getenv("HOME"))
+	}
+	dir := args[0]
 	// reroute to $HOME path
 	if dir == "~" {
 		return os.Chdir(os.Getenv("HOME"))
 	}
-	err := os.Chdir(dir)
-
-	if errors.Is(err, os.ErrNotExist) {
-		_, writeErr := fmt.Fprintf(out, "cd: %s: No such file or directory\n", dir)
-		return writeErr
-	}
-	return err
+	return os.Chdir(dir)
 }
 
 // findExecutable returns the first executable path for `name`.

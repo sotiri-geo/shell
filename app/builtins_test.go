@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -237,41 +240,52 @@ func TestCd(t *testing.T) {
 	// GIVEN a starting directory, a missing path, and a separate directory set as HOME
 	startDir := resolvedTempDir(t)
 	targetDir := resolvedTempDir(t)
+	readableFile := "readableFile"
+	writeFixture(t, startDir, readableFile, "hello world\n", PermReadWrite)
 	missingDir := filepath.Join(startDir, "missing")
 	t.Setenv("HOME", targetDir)
 
 	testCases := []struct {
-		name       string
-		arg        string
-		wantDir    string
-		wantOutput string
+		name    string
+		args    []string
+		wantDir string
+		err     error
 	}{
-		{name: "ChangesToAbsoluteDirectory", arg: targetDir, wantDir: targetDir},
-		{name: "ChangesToParentDirectory", arg: "../", wantDir: filepath.Dir(startDir)},
-		{name: "StaysInCurrentDirectoryForDot", arg: "./", wantDir: startDir},
-		{name: "ExpandsTildeToHome", arg: "~", wantDir: targetDir},
+		{name: "ChangesToAbsoluteDirectory", args: []string{targetDir}, wantDir: targetDir},
+		{name: "ChangesToParentDirectory", args: []string{"../"}, wantDir: filepath.Dir(startDir)},
+		{name: "StaysInCurrentDirectoryForDot", args: []string{"./"}, wantDir: startDir},
+		{name: "ExpandsTildeToHome", args: []string{"~"}, wantDir: targetDir},
 		{
-			name:       "ReportsMissingDirectoryAndStaysInPlace",
-			arg:        missingDir,
-			wantDir:    startDir,
-			wantOutput: "cd: " + missingDir + ": No such file or directory\n",
+			name:    "ReportsMissingDirectoryAndStaysInPlace",
+			args:    []string{missingDir},
+			wantDir: startDir,
+			err:     fs.ErrNotExist,
 		},
+		{
+			name:    "ReportsFilenameArgAndStaysInPlace",
+			args:    []string{readableFile},
+			wantDir: startDir,
+			err:     syscall.ENOTDIR,
+		},
+		{name: "DefaultsToHomeWithNilArg", args: nil, wantDir: targetDir},
+		{name: "DefaultsToHomeWithZeroLengthArg", args: []string{}, wantDir: targetDir},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(startDir)
 
-			var output bytes.Buffer
 			// WHEN changing directory using the case's argument
-			if err := handleCd(tc.arg, &output); err != nil {
-				t.Fatalf("handleCd(%q): %v", tc.arg, err)
+			if tc.err != nil {
+				if err := handleCd(tc.args); !errors.Is(err, tc.err) {
+					t.Errorf("handleCd(%q): incorrect error type: got %q, want %q", tc.args, err, tc.err)
+				}
+			} else {
+				if err := handleCd(tc.args); err != nil {
+					t.Fatalf("should not fail: %v", err)
+				}
 			}
 			// THEN cd produces the expected output and leaves the shell in the expected directory
-			if got := output.String(); got != tc.wantOutput {
-				t.Errorf("output = %q, want %q", got, tc.wantOutput)
-			}
-
 			got, err := os.Getwd()
 			if err != nil {
 				t.Fatalf("get working directory: %v", err)

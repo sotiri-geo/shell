@@ -19,7 +19,7 @@ func init() {
 		"echo": handleEcho,
 		"type": handleType,
 		"pwd":  func(args []string, out io.Writer) error { return handlePwd(out) },
-		"cd":   func(args []string, out io.Writer) error { return handleCd(args[0], out) },
+		"cd":   func(args []string, out io.Writer) error { return handleCd(args) },
 	}
 }
 
@@ -59,7 +59,14 @@ func execute(line string, stdout, stderr io.Writer) error {
 	}
 
 	if builtinCmd, found := builtinByID[cmd.Name]; found {
-		err = builtinCmd(cmd.Args, stdout)
+		if err := builtinCmd(cmd.Args, stdout); err != nil {
+			if errors.Is(err, errExit) {
+				return err
+			}
+			// Any errors returned from builtins should be redirected to stderr
+			fmt.Fprintf(stderr, "%s: %s\n", cmd.Name, err)
+			return nil
+		}
 		return err
 	}
 	found, err := runCommand(cmd.Name, stdout, stderr, cmd.Args...)

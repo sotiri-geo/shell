@@ -790,7 +790,7 @@ Why first: refactoring means changing structure while keeping behaviour. You can
 * Decide the contract first. In bash, `cd` with no arguments goes to `$HOME`, and you already handle `~`.
 * Red: `mustRunShell(t, "cd\necho after\n")` does not panic and `echo after` runs. Add the `HOME` case: `t.Setenv("HOME", dir)`, then `cd`, then `pwd` prints `dir`.
 * Green: the minimal fix is to check `len(args)` in the closure. The better fix is Step 9, where `handleCd` takes `args []string` itself.
-* [ ] Done
+* [x] Done
 
 ### Step 5: `cd` to a file exits the whole shell
 

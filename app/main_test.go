@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -534,11 +535,15 @@ func TestRunDispatchesCommands(t *testing.T) {
 		missingDir := filepath.Join(startDir, "missing")
 
 		// WHEN we execute cd with the missing path
-		stdout, _ := mustRunShell(t, "cd '"+missingDir+"'\n")
+		stdout, stderr := mustRunShell(t, "cd '"+missingDir+"'\n")
+
+		if want := "$ $ "; want != stdout {
+			t.Fatalf("prompt should be empty: got %q", stdout)
+		}
 
 		// THEN the shell reports that the directory does not exist
-		if want := "$ cd: " + missingDir + ": No such file or directory\n$ "; stdout != want {
-			t.Errorf("stdout = %q, want %q", stdout, want)
+		if want := "cd: chdir " + missingDir + ": no such file or directory\n"; stderr != want {
+			t.Errorf("stderr = %q, want %q", stderr, want)
 		}
 	})
 
@@ -648,6 +653,42 @@ func TestRun(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("ContinuesAfterCdWithNoArg", func(t *testing.T) {
+		// GIVEN an input cmd cd with empty args, directly followed by pwd
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		input := "cd\npwd\n"
+		// WHEN running shell
+		stdout, stderr := mustRunShell(t, input)
+		// THEN REPL should default to HOME and print out that path
+
+		if stderr != "" {
+			t.Fatalf("stderr not empty: got %q", stderr)
+		}
+
+		want := fmt.Sprintf("$ $ %s\n$ ", dir)
+		if stdout != want {
+			t.Errorf("got %q, want %q", stdout, want)
+		}
+	})
+	t.Run("ContinuesAfterCdWithFilename", func(t *testing.T) {
+		// GIVEN an input cmd cd with filename args, directly followed by echo
+		dir := t.TempDir()
+		t.Chdir(dir)
+		input := "cd unknown\necho again\n"
+		// WHEN running shell
+		stdout, stderr := mustRunShell(t, input)
+		// THEN REPL should default to HOME and print out that path
+
+		if want := "cd: chdir unknown: no such file or directory\n"; stderr != want {
+			t.Errorf("stderr: got %q, want %q", stderr, want)
+		}
+
+		if want := "$ $ again\n$ "; stdout != want {
+			t.Errorf("stdout: got %q, want %q", stdout, want)
+		}
+	})
 }
 
 func mustRunShell(t *testing.T, input string) (stdout, stderr string) {
