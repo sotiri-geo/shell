@@ -321,3 +321,61 @@ if len(errs) > 0 { stderr = io.MultiWriter(errs...) }
 - It stops at the first error. If one writer fails, the rest of the list never gets that write.
 - External commands lose the direct handoff. cmd.Stdout is no longer an *os.File, so os/exec makes a pipe and a copying goroutine instead of giving the child the file descriptor. That's fine for correctness, but it's a different mechanism from the single-file case.
 
+
+## Refactoring design ideas
+
+I had initially overcomplicated the `NewCommand` helper by having a repeated the same branch logic twice in the loop to handle both types of operators: OverwriteOperator and AppendOperator. This lead to duplicate code. By collapsing the Token.Kind to just `Operator` I introduced a helper within this parser that parsed the operator Kind for me, because we know at this level we would be consuming a Token with Kind Operator. It also makes pattern matching as simple as this:
+
+```go
+func parseOperator(lexeme string) (fd int, appendMode bool) {
+	switch lexeme {
+	case ">":
+		return 1, false
+	case ">>":
+		return 1, true
+	case "1>":
+		return 1, false
+	case "1>>":
+		return 1, true
+	case "2>":
+		return 2, false
+	case "2>>":
+		return 2, true
+	default:
+		// unknown
+		return 0, false
+	}
+}
+```
+
+Then as a result, the NewCommand calls this within the for loop with a reduced no. checks and a removal of the hacky way of mapping FileDescriptor of type bytes to integer representation, then having to check whether its an acceptable FileDescriptor integer. This means we don't need the additional error `ErrFileDescriptorNotFound` which was guarding a state that the tokenizer can never produce. Instead we let the types make it impossible instead: 
+
+```go
+func NewCommand(tokens []Token) (Command, error) {
+	if len(tokens) == 0 {
+		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
+	}
+	name := tokens[0]
+	args := make([]string, 0, len(tokens))
+	var redirects []Redirect
+
+	for i := 1; i < len(tokens); i++ {
+		if tokens[i].Kind != Operator {
+			args = append(args, tokens[i].Value)
+			continue
+		}
+		if i+1 >= len(tokens) || tokens[i+1].Kind != Word {
+			return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrNoFileDefined)
+		}
+
+		// Extract Redirect Operator Properties
+		fd, am := parseOperator(tokens[i].Value)
+		fp := tokens[i+1].Value
+		redirects = append(redirects, Redirect{FD: fd, Path: fp, Append: am})
+		i++
+	}
+
+	return Command{Name: name.Value, Args: args, Redirects: redirects}, nil
+}
+
+```

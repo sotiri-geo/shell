@@ -827,7 +827,7 @@ Why first: refactoring means changing structure while keeping behaviour. You can
   i++
   ```
   Delete `FDbyRedirectOperator`, `ErrFileDescriptorNotFound`, `AppendOperator` and `OverwriteOperator`. All the `ParseLine` and REPL behaviour tests must stay green without edits.
-* [ ] Done
+* [x] Done
 
 ### Step 8: make `readRedirects` data-driven
 

@@ -7,15 +7,14 @@ import (
 )
 
 var (
-	ErrUnclosedSingleQuote    = errors.New("closing single quote not found")
-	ErrUnclosedDoubleQuote    = errors.New("closing double quote not found")
-	ErrEndingInBackslash      = errors.New("last character cannot end in backslash")
-	ErrEndOfInputArg          = errors.New("at end of input arg")
-	ErrEmptyCommand           = errors.New("empty input provided")
-	ErrSyntax                 = errors.New("illegal syntax provided")
-	ErrRedirect               = errors.New("cannot redirect")
-	ErrNoFileDefined          = errors.New("no file defined")
-	ErrFileDescriptorNotFound = errors.New("file descriptor is not found")
+	ErrUnclosedSingleQuote = errors.New("closing single quote not found")
+	ErrUnclosedDoubleQuote = errors.New("closing double quote not found")
+	ErrEndingInBackslash   = errors.New("last character cannot end in backslash")
+	ErrEndOfInputArg       = errors.New("at end of input arg")
+	ErrEmptyCommand        = errors.New("empty input provided")
+	ErrSyntax              = errors.New("illegal syntax provided")
+	ErrRedirect            = errors.New("cannot redirect")
+	ErrNoFileDefined       = errors.New("no file defined")
 )
 
 const (
@@ -34,11 +33,14 @@ const (
 	RedirectDefault      = '>'
 )
 
-var FDbyRedirectOperator = map[string]byte{
-	RedirectStdOut:       FDStdOut,
-	RedirectStdErr:       FDStdErr,
-	RedirectAppendStdOut: FDStdOut,
-	RedirectAppendStdErr: FDStdErr,
+// digitByteToInt returns the integer representation of the ascii like digit
+// which is in byte type. So '2' is 2 (int). It only converts single digit ascii
+// and returns boolean indicating if the conversion was successful.
+func digitByteToInt(b byte) (int, bool) {
+	if b < '0' || b > '9' {
+		return 0, false
+	}
+	return int(b - '0'), true
 }
 
 type TokenKind int
@@ -47,10 +49,8 @@ func (t TokenKind) String() string {
 	switch t {
 	case Word:
 		return "Word"
-	case OverwriteOperator:
-		return "OverwriteOperator"
-	case AppendOperator:
-		return "AppendOperator"
+	case Operator:
+		return "Operator"
 	default:
 		return "Unknown"
 	}
@@ -59,8 +59,7 @@ func (t TokenKind) String() string {
 const (
 	_ TokenKind = iota
 	Word
-	OverwriteOperator
-	AppendOperator
+	Operator
 )
 
 type Token struct {
@@ -183,7 +182,7 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 		if char == FDStdOut && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
 
 			t.flushWord()
-			t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: AppendOperator})
+			t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: Operator})
 			t.advance()
 			t.advance()
 			t.advance()
@@ -193,7 +192,7 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 		// Redirect overwrite to stdout `1>`
 		if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 			t.flushWord()
-			t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
+			t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
 			t.advance()
 			t.advance()
 			return true
@@ -202,7 +201,7 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 		if char == FDStdErr && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
 
 			t.flushWord()
-			t.args = append(t.args, Token{Value: RedirectAppendStdErr, Kind: AppendOperator})
+			t.args = append(t.args, Token{Value: RedirectAppendStdErr, Kind: Operator})
 			t.advance()
 			t.advance()
 			t.advance()
@@ -211,7 +210,7 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 		// Redirect overwrite to stderr `2>`
 		if char == FDStdErr && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
 			t.flushWord()
-			t.args = append(t.args, Token{Value: RedirectStdErr, Kind: OverwriteOperator})
+			t.args = append(t.args, Token{Value: RedirectStdErr, Kind: Operator})
 			t.advance()
 			t.advance()
 			return true
@@ -225,7 +224,7 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 	// Default `>>`:  Redirect append to stdout `1>>`
 	if char == RedirectDefault && t.pos+1 < len(t.input) && t.input[t.pos+1] == RedirectDefault {
 		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: AppendOperator})
+		t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: Operator})
 		t.advance()
 		t.advance()
 		return true
@@ -233,7 +232,7 @@ func (t *tokenizer) readRedirects(char byte) (found bool) {
 	// Default `>`: Redirect to stdout `1>`
 	if char == RedirectDefault {
 		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
+		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
 		t.advance()
 		return true
 	}
@@ -303,6 +302,28 @@ type Command struct {
 	Redirects []Redirect
 }
 
+// parseOperator parses the operator token and returns its corresponding
+// file descriptor and append status
+func parseOperator(lexeme string) (fd int, appendMode bool) {
+	switch lexeme {
+	case ">":
+		return 1, false
+	case ">>":
+		return 1, true
+	case "1>":
+		return 1, false
+	case "1>>":
+		return 1, true
+	case "2>":
+		return 2, false
+	case "2>>":
+		return 2, true
+	default:
+		// unknown
+		return 0, false
+	}
+}
+
 func NewCommand(tokens []Token) (Command, error) {
 	if len(tokens) == 0 {
 		return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrEmptyCommand)
@@ -312,40 +333,19 @@ func NewCommand(tokens []Token) (Command, error) {
 	var redirects []Redirect
 
 	for i := 1; i < len(tokens); i++ {
-		// Append operator `>>`
-		if tokens[i].Kind == AppendOperator {
-			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
-				if fd, exists := FDbyRedirectOperator[tokens[i].Value]; exists {
-					redirects = append(redirects, Redirect{
-						FD:     int(fd - '0'),
-						Path:   tokens[i+1].Value,
-						Append: true,
-					})
-					i++
-					continue
-				}
-				return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrFileDescriptorNotFound)
-			}
-			return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrNoFileDefined)
+		if tokens[i].Kind != Operator {
+			args = append(args, tokens[i].Value)
+			continue
+		}
+		if i+1 >= len(tokens) || tokens[i+1].Kind != Word {
+			return Command{}, fmt.Errorf("%w: %w", ErrSyntax, ErrNoFileDefined)
 		}
 
-		// Overwrite operator `>`
-		if tokens[i].Kind == OverwriteOperator {
-			if i < len(tokens)-1 && tokens[i+1].Kind == Word {
-				if fd, exists := FDbyRedirectOperator[tokens[i].Value]; exists {
-					redirects = append(redirects, Redirect{
-						FD:     int(fd - '0'),
-						Path:   tokens[i+1].Value,
-						Append: false,
-					})
-					i++
-					continue
-				}
-				return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrFileDescriptorNotFound)
-			}
-			return Command{}, fmt.Errorf("%w:%w", ErrSyntax, ErrNoFileDefined)
-		}
-		args = append(args, tokens[i].Value)
+		// Extract Redirect Operator Properties
+		fd, am := parseOperator(tokens[i].Value)
+		fp := tokens[i+1].Value
+		redirects = append(redirects, Redirect{FD: fd, Path: fp, Append: am})
+		i++
 	}
 
 	return Command{Name: name.Value, Args: args, Redirects: redirects}, nil

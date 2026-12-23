@@ -323,6 +323,8 @@ func TestParseLine(t *testing.T) {
 			}
 		})
 	}
+
+	// TODO: add unhappy path for parsing
 }
 
 func TestTokenizationOperators(t *testing.T) {
@@ -345,7 +347,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>", // `>` converts to `1>`
-					Kind:  OverwriteOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -367,7 +369,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>>", // `>>` converts to `1>>`
-					Kind:  AppendOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -389,7 +391,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>",
-					Kind:  OverwriteOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -411,7 +413,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>>",
-					Kind:  AppendOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -433,7 +435,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "2>>",
-					Kind:  AppendOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -455,7 +457,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "2>",
-					Kind:  OverwriteOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -481,7 +483,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>",
-					Kind:  OverwriteOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -503,7 +505,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>",
-					Kind:  OverwriteOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -525,7 +527,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>",
-					Kind:  OverwriteOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -547,7 +549,7 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 				{
 					Value: "1>",
-					Kind:  OverwriteOperator,
+					Kind:  Operator,
 				},
 				{
 					Value: "output.txt",
@@ -570,6 +572,36 @@ func TestTokenizationOperators(t *testing.T) {
 			// THEN the tokens, including their kinds, match the expected ones
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("tokens mismatch: got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseOperator(t *testing.T) {
+	testCases := []struct {
+		name           string
+		lexeme         string
+		wantFD         int
+		wantAppendMode bool
+	}{
+		{
+			name:           "ReturnsDefaultRedirect",
+			lexeme:         ">",
+			wantFD:         1,
+			wantAppendMode: false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			fd, appendMode := parseOperator(tc.lexeme)
+
+			if fd != tc.wantFD {
+				t.Errorf("FD: got %d, want %d", fd, tc.wantFD)
+			}
+
+			if appendMode != tc.wantAppendMode {
+				t.Errorf("Append mode: got %v, want %v", appendMode, tc.wantAppendMode)
 			}
 		})
 	}
