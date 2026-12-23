@@ -41,16 +41,6 @@ var FDbyRedirectOperator = map[string]byte{
 	RedirectAppendStdErr: FDStdErr,
 }
 
-// digitByteToInt returns the integer representation of the ascii like digit
-// which is in byte type. So '2' is 2 (int). It only converts single digit ascii
-// and returns boolean indicating if the conversion was successful.
-func digitByteToInt(b byte) (int, bool) {
-	if b < '0' || b > '9' {
-		return 0, false
-	}
-	return int(b - '0'), true
-}
-
 type TokenKind int
 
 func (t TokenKind) String() string {
