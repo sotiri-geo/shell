@@ -187,6 +187,32 @@ func TestStandardErrorRedirectOperator(t *testing.T) {
 			t.Errorf("stderr = %q, want %q", stderr, wantErr)
 		}
 	})
+	t.Run("IgnoredAsOperatorWhenAdjoiningCharacter", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		// GIVEN a cmd with FD 2 not at start of word redirected to file f1
+		input := "echo hello2> output.txt\n"
+		// WHEN running REPL
+		stdout, stderr := mustRunShell(t, input)
+		// THEN
+		// - 1 is parsed as a word rather than part of the operator
+		// - stdout redirected to f1
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("file should exist: %v", err)
+		}
+		if stderr != "" {
+			t.Fatalf("stderr should be empty: got %q", stderr)
+		}
+		if stdout != "$ $ " {
+			t.Fatalf("stdout should be empty: got %q", stdout)
+		}
+
+		if want := "hello2\n"; want != string(got) {
+			t.Errorf("stdout: got %q, want %q", string(got), want)
+		}
+	})
 }
 
 func TestStandardOutRedirectOperator(t *testing.T) {
@@ -337,6 +363,32 @@ func TestStandardOutRedirectOperator(t *testing.T) {
 
 		if wantErr := "err\n"; stderr != wantErr {
 			t.Errorf("stderr = %q, want %q", stderr, wantErr)
+		}
+	})
+	t.Run("IgnoredAsOperatorWhenAdjoiningCharacter", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("PATH", dir)
+		// GIVEN a cmd with FD 1 not at start of word redirected to file f1
+		input := "echo hello1> output.txt\n"
+		// WHEN running REPL
+		stdout, stderr := mustRunShell(t, input)
+		// THEN
+		// - 1 is parsed as a word rather than part of the operator
+		// - stdout redirected to f1
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("file should exist: %v", err)
+		}
+		if stderr != "" {
+			t.Fatalf("stderr should be empty: got %q", stderr)
+		}
+		if stdout != "$ $ " {
+			t.Fatalf("stdout should be empty: got %q", stdout)
+		}
+
+		if want := "hello1\n"; want != string(got) {
+			t.Errorf("stdout: got %q, want %q", string(got), want)
 		}
 	})
 }

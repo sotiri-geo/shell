@@ -186,47 +186,52 @@ func (t *tokenizer) skipSpaces() {
 }
 
 func (t *tokenizer) readRedirects(char byte) (found bool) {
+	// Need to check for buffer being empty, which indicates the start of a word in which
+	// FileDescriptors can be interpreted
+	if t.word.Len() == 0 {
+		// Redirect append to stdout `1>>`
+		if char == FDStdOut && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
+
+			t.flushWord()
+			t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: AppendOperator})
+			t.advance()
+			t.advance()
+			t.advance()
+			return true
+		}
+
+		// Redirect overwrite to stdout `1>`
+		if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
+			t.flushWord()
+			t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
+			t.advance()
+			t.advance()
+			return true
+		}
+		// Redirect append to stderr `2>>`
+		if char == FDStdErr && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
+
+			t.flushWord()
+			t.args = append(t.args, Token{Value: RedirectAppendStdErr, Kind: AppendOperator})
+			t.advance()
+			t.advance()
+			t.advance()
+			return true
+		}
+		// Redirect overwrite to stderr `2>`
+		if char == FDStdErr && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
+			t.flushWord()
+			t.args = append(t.args, Token{Value: RedirectStdErr, Kind: OverwriteOperator})
+			t.advance()
+			t.advance()
+			return true
+		}
+	}
+
 	// There is an ordering to this:
 	// - Check Append `>>` operators first because they look ahead the furthest
 	// - Check Overwrites `>` operators next
 
-	// Redirect append to stdout `1>>`
-	if char == FDStdOut && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
-
-		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: AppendOperator})
-		t.advance()
-		t.advance()
-		t.advance()
-		return true
-	}
-
-	// Redirect overwrite to stdout `1>`
-	if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
-		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: OverwriteOperator})
-		t.advance()
-		t.advance()
-		return true
-	}
-	// Redirect append to stderr `2>>`
-	if char == FDStdErr && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
-
-		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectAppendStdErr, Kind: AppendOperator})
-		t.advance()
-		t.advance()
-		t.advance()
-		return true
-	}
-	// Redirect overwrite to stderr `2>`
-	if char == FDStdErr && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
-		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectStdErr, Kind: OverwriteOperator})
-		t.advance()
-		t.advance()
-		return true
-	}
 	// Default `>>`:  Redirect append to stdout `1>>`
 	if char == RedirectDefault && t.pos+1 < len(t.input) && t.input[t.pos+1] == RedirectDefault {
 		t.flushWord()

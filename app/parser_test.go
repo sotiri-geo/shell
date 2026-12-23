@@ -489,6 +489,72 @@ func TestTokenizationOperators(t *testing.T) {
 				},
 			},
 		},
+		{
+			name:  "CombinesAdjoiningStdoutDigitAsWord",
+			input: "echo a1> output.txt",
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "a1",
+					Kind:  Word,
+				},
+				{
+					Value: "1>",
+					Kind:  OverwriteOperator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
+		{
+			name:  "CombinesAdjoiningStderrDigitAsWord",
+			input: "echo a2> output.txt",
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "a2",
+					Kind:  Word,
+				},
+				{
+					Value: "1>",
+					Kind:  OverwriteOperator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
+		{
+			name:  "CombinesAdjoiningStdoutDigitWithFilename",
+			input: "echo hello 1>output.txt",
+			want: []Token{
+				{
+					Value: "echo",
+					Kind:  Word,
+				},
+				{
+					Value: "hello",
+					Kind:  Word,
+				},
+				{
+					Value: "1>",
+					Kind:  OverwriteOperator,
+				},
+				{
+					Value: "output.txt",
+					Kind:  Word,
+				},
+			},
+		},
 	}
 
 	for _, tc := range testCases {

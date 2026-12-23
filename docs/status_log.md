@@ -798,7 +798,7 @@ Why first: refactoring means changing structure while keeping behaviour. You can
 * The question to ask: is this a user mistake or a shell failure? A user mistake gets a message and a new prompt. Only a failure of the shell itself ends the loop.
 * Red: create a regular file in `t.TempDir()`, run `cd <file>\necho after\n`. Expect `cd: <file>: Not a directory` and `after`. A table case in `TestCd` covers the handler too. Also permission denied (`0o000` directory).
 * Green: handle other errors in `handleCd`: print `cd: <dir>: <reason>` and return `nil`. Go's messages are lowercase (`not a directory`), so decide whether to map `ENOTDIR` and `EACCES` to bash's wording like you did for `ENOENT`. Step 9 moves this message to stderr.
-* [ ] Done
+* [x] Done
 
 ### Step 6: a digit in the middle of a word is treated as an fd
 
@@ -806,7 +806,7 @@ Why first: refactoring means changing structure while keeping behaviour. You can
 * Red: the tokenizer gives `echo`, `a1` (Word), `>` (operator), `f` for `echo a1> f`. REPL: `echo a1> f` gives `f` containing `"a1\n"`. Also `echo 1>f` and `echo x 2>f` still redirect (digit at the start of a word).
 * Green: only match the digit forms when `t.word.Len() == 0`. Step 8 builds this rule into the table-driven version.
 * Known edge case, note only: a quoted digit (`'1'> f`) should not count, but the word buffer does not remember quoting.
-* [ ] Done
+* [x] Done
 
 ## Part 2: Refactors (behaviour stays the same)
 
