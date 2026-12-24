@@ -52,22 +52,22 @@ type Token struct {
 }
 
 type tokenizer struct {
-	input            string
+	line             string
 	pos              int
 	word             strings.Builder
-	args             []Token
+	tokens           []Token
 	backslashEscapes map[byte]bool
 }
 
 func (t *tokenizer) eof() bool {
-	return t.pos >= len(t.input)
+	return t.pos >= len(t.line)
 }
 
 func (t *tokenizer) peek() (byte, bool) {
 	if t.eof() {
 		return 0, false
 	}
-	return t.input[t.pos], true
+	return t.line[t.pos], true
 }
 
 func (t *tokenizer) advance() {
@@ -147,7 +147,7 @@ func (t *tokenizer) readEscape() error {
 
 func (t *tokenizer) flushWord() {
 	if t.word.Len() > 0 {
-		t.args = append(t.args, Token{Value: t.word.String(), Kind: Word})
+		t.tokens = append(t.tokens, Token{Value: t.word.String(), Kind: Word})
 		t.word.Reset()
 	}
 }
@@ -159,7 +159,7 @@ func (t *tokenizer) skipSpaces() {
 }
 
 func (t *tokenizer) readOperator() bool {
-	remaining := t.input[t.pos:]
+	remaining := t.line[t.pos:]
 
 	for _, op := range operators {
 		if !strings.HasPrefix(remaining, op) {
@@ -169,7 +169,7 @@ func (t *tokenizer) readOperator() bool {
 			continue
 		}
 		t.flushWord()
-		t.args = append(t.args, Token{Value: op, Kind: Operator})
+		t.tokens = append(t.tokens, Token{Value: op, Kind: Operator})
 		t.pos += len(op)
 		return true
 	}
@@ -203,11 +203,11 @@ func (t *tokenizer) tokenize() ([]Token, error) {
 	}
 
 	if t.word.Len() > 0 {
-		t.args = append(t.args, Token{Value: t.word.String(), Kind: Word})
+		t.tokens = append(t.tokens, Token{Value: t.word.String(), Kind: Word})
 		t.word.Reset()
 	}
 
-	return t.args, nil
+	return t.tokens, nil
 }
 
 // hasFDPrefix reports whether the leading character is a file descriptor integer
@@ -215,18 +215,18 @@ func hasFDPrefix(s string) bool {
 	return len(s) > 0 && s[0] >= '1' && s[0] <= '2'
 }
 
-func NewTokenizer(args string) *tokenizer {
+func NewTokenizer(line string) *tokenizer {
 	backslashEscapes := map[byte]bool{
 		DollarSign:  true,
 		Backtick:    true,
 		DoubleQuote: true,
 		Backslash:   true,
 	}
-	return &tokenizer{input: args, backslashEscapes: backslashEscapes}
+	return &tokenizer{line: line, backslashEscapes: backslashEscapes}
 }
 
-func tokenizeLine(args string) ([]Token, error) {
-	t := NewTokenizer(args)
+func tokenizeLine(line string) ([]Token, error) {
+	t := NewTokenizer(line)
 
 	return t.tokenize()
 }
