@@ -829,6 +829,8 @@ Why first: refactoring means changing structure while keeping behaviour. You can
   Delete `FDbyRedirectOperator`, `ErrFileDescriptorNotFound`, `AppendOperator` and `OverwriteOperator`. All the `ParseLine` and REPL behaviour tests must stay green without edits.
 * [x] Done
 
+## 24-12-26
+
 ### Step 8: make `readRedirects` data-driven
 
 * Context: six near-identical `if` blocks with index arithmetic (`t.pos+2 < len(t.input)`). Matching the longest operator first with `strings.HasPrefix` removes the arithmetic, and a new operator becomes one entry in a slice.
@@ -852,12 +854,45 @@ Why first: refactoring means changing structure while keeping behaviour. You can
 * Green: replace `readRedirects`, rerun everything.
 * [x] Done
 
-### Step 9: uniform builtin signature, and stderr for builtins
+### Step 9: uniform builtin signature, and the executor reports builtin errors (revised 22-12)
 
-* Context: `exit`, `pwd` and `cd` need closure adapters because their handlers have different shapes. `cd` also writes its error to stdout, so `cd /missing > f` puts the error inside the file.
-* Red: `cd /missing > f.txt` gives an empty file and the message on stderr. `mustRunShell` returns `stderr`, so it fits the pattern from `ShouldWritesStdoutToFileAndStdErrToConsole`.
-* Green: `type builtin func(args []string, stdout, stderr io.Writer) error` for every handler. Each handler validates its own args (this finishes Step 4). Policy to apply: report user mistakes to stderr and return `nil`; return an error only when the shell cannot continue.
-* [ ] Done
+**Decision (changed from the first version of this step):** builtins keep the signature `(args []string, out io.Writer) error`. They *return* errors, and `execute` prints them to stderr as `<name>: <error>` and carries on. They do not get a `stderr` parameter.
+
+* Why this is not "drift" from `runCommand(name, stdout, stderr, args...)`: an external command is a separate process that writes its own diagnostics to the stderr stream we hand it. A builtin is a Go function in our process, so it reports failure the Go way, by returning an error. Because the executor owns `stderr`, `cd /missing 2> err.txt` works with no extra code.
+* `errExit` is a control signal, not a failure. `execute` returns it untouched before the generic "print to stderr" path (same idea as `io.EOF` and `fs.SkipAll`).
+* Rule for handlers: the returned error describes *what* went wrong and never includes the command name. The executor adds the "who" (`cd: `).
+
+**Already done:** the executor prints builtin errors to stderr, `errExit` passes through, `handleCd(args)` returns its errors, and the suite is green.
+
+**Still to do, in this order**
+
+* [x] **9a. Contract wording (do this first, it affects the course tests).** Today the shell prints `cd: chdir /x: no such file or directory`. The course and bash expect `cd: /x: No such file or directory`. `CdReportsMissingDirectory` (main_test.go ~line 597) currently pins Go's wording, so it passes while the behaviour is wrong against the contract in the 06-11 entry.
+  * Red: change that test to expect `"cd: " + missingDir + ": No such file or directory\n"`. It should fail with Go's `chdir ...: no such file or directory`.
+  * Green: control the text but keep the error chain, so tests can still match with `errors.Is`. A tiny type does this:
+    ```go
+    // userError separates what we print from what callers can match on.
+    type userError struct {
+        msg string
+        err error
+    }
+    func (e *userError) Error() string { return e.msg }
+    func (e *userError) Unwrap() error { return e.err }
+    ```
+    In `handleCd`: if `errors.Is(err, fs.ErrNotExist)` return `&userError{dir + ": No such file or directory", err}`. Do the same for `syscall.ENOTDIR` ("Not a directory") and `fs.ErrPermission` ("Permission denied"). A small table of `{target error, text}` and a loop with `errors.Is` avoids a chain of `if`s once there are three.
+  * The handler test `TestCd` keeps asserting the *value* (`fs.ErrNotExist`, `syscall.ENOTDIR`), which still passes because `Unwrap` exposes the original error. Only the REPL test asserts the *text*.
+  * Note: `fmt.Errorf("%s: No such file or directory", dir)` would print correctly but loses the chain (no `%w`), and adding `%w` would print the Go message too. That is why the small type is worth it.
+* [x] **9b. Prove the executor owns stderr.** New test: `cd /missing 2> err.txt` leaves stdout as `"$ $ "`, stderr empty, and `err.txt` containing the message. It should pass straight away (characterisation), so confirm it can fail by temporarily printing to `os.Stderr` instead of `stderr`.
+* [x] **9c. Uniform signature.** Make `handleExit`, `handlePwd` and `handleCd` all `func(args []string, out io.Writer) error` (use `_ io.Writer` where unused) and delete the three closure adapters in `init()`. Pure refactor: the dispatch tests are the safety net. The map literal itself enforces the type.
+* [x] **9d. `handlePwd` prefix.** It wraps with `"executing pwd: %w"`, so a failure prints `pwd: executing pwd: ...`. Drop the prefix.
+* [x] **9e. Tidy the builtin branch in `execute`.** It ends with `return err`, which is the *outer* `err` (nil) because the inner one is scoped to the `if`. Write `return nil`. Decide what to do if writing the message to `stderr` itself fails (today it is ignored).
+
+**Questions to ask**
+
+* Is this value an error, or a signal the caller must act on? (`errExit`)
+* Who owns the command name in the message: the handler or the caller?
+* What do I assert in each layer: the error *value* in the handler test, the *text* in the REPL test?
+* What would I lose if I used `%w` here, and what if I didn't?
+
 
 ### Step 10: one place for "can the REPL recover?"
 

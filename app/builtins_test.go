@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -227,7 +228,7 @@ func TestPwdPrintsWorkingDirectory(t *testing.T) {
 
 	var output bytes.Buffer
 	// WHEN calling handlePwd
-	if err := handlePwd(&output); err != nil {
+	if err := handlePwd(nil, &output); err != nil {
 		t.Fatalf("handlePwd: %v", err)
 	}
 	// THEN it writes the current working directory followed by a newline
@@ -277,11 +278,11 @@ func TestCd(t *testing.T) {
 
 			// WHEN changing directory using the case's argument
 			if tc.err != nil {
-				if err := handleCd(tc.args); !errors.Is(err, tc.err) {
+				if err := handleCd(tc.args, io.Discard); !errors.Is(err, tc.err) {
 					t.Errorf("handleCd(%q): incorrect error type: got %q, want %q", tc.args, err, tc.err)
 				}
 			} else {
-				if err := handleCd(tc.args); err != nil {
+				if err := handleCd(tc.args, io.Discard); err != nil {
 					t.Fatalf("should not fail: %v", err)
 				}
 			}

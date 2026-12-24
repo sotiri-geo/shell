@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 const (
@@ -16,8 +18,21 @@ const (
 
 var errExit = errors.New("signal to exit program")
 
+type userError struct {
+	msg string
+	err error
+}
+
+func (e *userError) Error() string {
+	return e.msg
+}
+
+func (e *userError) Unwrap() error {
+	return e.err
+}
+
 // handleExit returns exit error
-func handleExit() error {
+func handleExit(_ []string, _ io.Writer) error {
 	return errExit
 }
 
@@ -55,10 +70,10 @@ func handleType(args []string, out io.Writer) error {
 }
 
 // handlePwd will write to out the current working directory of the process
-func handlePwd(out io.Writer) error {
+func handlePwd(_ []string, out io.Writer) error {
 	cwd, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("executing pwd: %w", err)
+		return err
 	}
 	fmt.Fprintf(out, "%s\n", cwd)
 
@@ -67,7 +82,7 @@ func handlePwd(out io.Writer) error {
 
 // handleCd changes to the path defined in the first index of args, the
 // rest are ignored. When args is nil or empty, path is defaulted to $HOME
-func handleCd(args []string) error {
+func handleCd(args []string, _ io.Writer) error {
 	if args == nil || len(args) == 0 {
 		return os.Chdir(os.Getenv("HOME"))
 	}
@@ -76,7 +91,13 @@ func handleCd(args []string) error {
 	if dir == "~" {
 		return os.Chdir(os.Getenv("HOME"))
 	}
-	return os.Chdir(dir)
+	if err := os.Chdir(dir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrPermission) {
+			return &userError{msg: dir + ": No such file or directory", err: err}
+		}
+		return err
+	}
+	return nil
 }
 
 // findExecutable returns the first executable path for `name`.

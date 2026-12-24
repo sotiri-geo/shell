@@ -213,6 +213,33 @@ func TestStandardErrorRedirectOperator(t *testing.T) {
 			t.Errorf("stdout: got %q, want %q", string(got), want)
 		}
 	})
+	t.Run("WritesBuiltinErrorToFile", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		// GIVEN a builtin `cd` with a redirect stderr to file f1
+		input := "cd missing 2> err.txt\n"
+
+		// WHEN running shell
+		stdout, stdin := mustRunShell(t, input)
+
+		// THEN stderr written to f1
+		got, err := os.ReadFile("err.txt")
+		if err != nil {
+			t.Fatalf("could not read file: %v", err)
+		}
+
+		if stdout != "$ $ " {
+			t.Fatalf("stdout should be empty: got %q", stdout)
+		}
+
+		if stdin != "" {
+			t.Fatalf("stdin not empty: %q", stdin)
+		}
+
+		if want := "cd: missing: No such file or directory\n"; string(got) != want {
+			t.Errorf("got %q, want %q", string(got), want)
+		}
+	})
 }
 
 func TestStandardOutRedirectOperator(t *testing.T) {
@@ -594,7 +621,7 @@ func TestRunDispatchesCommands(t *testing.T) {
 		}
 
 		// THEN the shell reports that the directory does not exist
-		if want := "cd: chdir " + missingDir + ": no such file or directory\n"; stderr != want {
+		if want := "cd: " + missingDir + ": No such file or directory\n"; stderr != want {
 			t.Errorf("stderr = %q, want %q", stderr, want)
 		}
 	})
@@ -733,7 +760,7 @@ func TestRun(t *testing.T) {
 		stdout, stderr := mustRunShell(t, input)
 		// THEN REPL should default to HOME and print out that path
 
-		if want := "cd: chdir unknown: no such file or directory\n"; stderr != want {
+		if want := "cd: unknown: No such file or directory\n"; stderr != want {
 			t.Errorf("stderr: got %q, want %q", stderr, want)
 		}
 

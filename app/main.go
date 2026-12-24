@@ -15,11 +15,11 @@ var builtinByID map[string]builtin
 
 func init() {
 	builtinByID = map[string]builtin{
-		"exit": func(args []string, out io.Writer) error { return handleExit() },
+		"exit": handleExit,
 		"echo": handleEcho,
 		"type": handleType,
-		"pwd":  func(args []string, out io.Writer) error { return handlePwd(out) },
-		"cd":   func(args []string, out io.Writer) error { return handleCd(args) },
+		"pwd":  handlePwd,
+		"cd":   handleCd,
 	}
 }
 
@@ -64,10 +64,11 @@ func execute(line string, stdout, stderr io.Writer) error {
 				return err
 			}
 			// Any errors returned from builtins should be redirected to stderr
-			fmt.Fprintf(stderr, "%s: %s\n", cmd.Name, err)
-			return nil
+			if _, writeErr := fmt.Fprintf(stderr, "%s: %s\n", cmd.Name, err); writeErr != nil {
+				return writeErr
+			}
 		}
-		return err
+		return nil
 	}
 	found, err := runCommand(cmd.Name, stdout, stderr, cmd.Args...)
 
