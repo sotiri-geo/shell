@@ -346,7 +346,7 @@ func TestTokenizationOperators(t *testing.T) {
 					Kind:  Word,
 				},
 				{
-					Value: "1>", // `>` converts to `1>`
+					Value: ">",
 					Kind:  Operator,
 				},
 				{
@@ -368,7 +368,7 @@ func TestTokenizationOperators(t *testing.T) {
 					Kind:  Word,
 				},
 				{
-					Value: "1>>", // `>>` converts to `1>>`
+					Value: ">>",
 					Kind:  Operator,
 				},
 				{
@@ -482,7 +482,7 @@ func TestTokenizationOperators(t *testing.T) {
 					Kind:  Word,
 				},
 				{
-					Value: "1>",
+					Value: ">",
 					Kind:  Operator,
 				},
 				{
@@ -504,7 +504,7 @@ func TestTokenizationOperators(t *testing.T) {
 					Kind:  Word,
 				},
 				{
-					Value: "1>",
+					Value: ">",
 					Kind:  Operator,
 				},
 				{
@@ -526,7 +526,7 @@ func TestTokenizationOperators(t *testing.T) {
 					Kind:  Word,
 				},
 				{
-					Value: "1>",
+					Value: ">",
 					Kind:  Operator,
 				},
 				{

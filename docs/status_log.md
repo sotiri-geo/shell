@@ -850,7 +850,7 @@ Why first: refactoring means changing structure while keeping behaviour. You can
   ```
 * Red: none needed. This is a pure refactor, so the tokenizer table (including `echo 1`, `echo a1> f` and `>>` cases from Steps 1 to 6) is the safety net. If a case you care about is missing, add it first.
 * Green: replace `readRedirects`, rerun everything.
-* [ ] Done
+* [x] Done
 
 ### Step 9: uniform builtin signature, and stderr for builtins
 

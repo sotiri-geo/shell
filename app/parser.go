@@ -15,33 +15,17 @@ var (
 	ErrSyntax              = errors.New("illegal syntax provided")
 	ErrRedirect            = errors.New("cannot redirect")
 	ErrNoFileDefined       = errors.New("no file defined")
+	operators              = []string{"1>>", "2>>", ">>", "1>", "2>", ">"} // Ordered by longest first
 )
 
 const (
-	SingleQuote          = '\''
-	DoubleQuote          = '"'
-	WhiteSpace           = ' '
-	Backslash            = '\\'
-	DollarSign           = '$'
-	Backtick             = '`'
-	RedirectStdOut       = "1>"
-	RedirectStdErr       = "2>"
-	RedirectAppendStdOut = "1>>"
-	RedirectAppendStdErr = "2>>"
-	FDStdOut             = '1'
-	FDStdErr             = '2'
-	RedirectDefault      = '>'
+	SingleQuote = '\''
+	DoubleQuote = '"'
+	WhiteSpace  = ' '
+	Backslash   = '\\'
+	DollarSign  = '$'
+	Backtick    = '`'
 )
-
-// digitByteToInt returns the integer representation of the ascii like digit
-// which is in byte type. So '2' is 2 (int). It only converts single digit ascii
-// and returns boolean indicating if the conversion was successful.
-func digitByteToInt(b byte) (int, bool) {
-	if b < '0' || b > '9' {
-		return 0, false
-	}
-	return int(b - '0'), true
-}
 
 type TokenKind int
 
@@ -174,66 +158,19 @@ func (t *tokenizer) skipSpaces() {
 	}
 }
 
-func (t *tokenizer) readRedirects(char byte) (found bool) {
-	// Need to check for buffer being empty, which indicates the start of a word in which
-	// FileDescriptors can be interpreted
-	if t.word.Len() == 0 {
-		// Redirect append to stdout `1>>`
-		if char == FDStdOut && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
+func (t *tokenizer) readOperator() bool {
+	remaining := t.input[t.pos:]
 
-			t.flushWord()
-			t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: Operator})
-			t.advance()
-			t.advance()
-			t.advance()
-			return true
+	for _, op := range operators {
+		if !strings.HasPrefix(remaining, op) {
+			continue
 		}
-
-		// Redirect overwrite to stdout `1>`
-		if char == FDStdOut && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
-			t.flushWord()
-			t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
-			t.advance()
-			t.advance()
-			return true
+		if t.word.Len() > 0 && hasFDPrefix(op) {
+			continue
 		}
-		// Redirect append to stderr `2>>`
-		if char == FDStdErr && t.pos+2 < len(t.input) && t.input[t.pos+1] == RedirectDefault && t.input[t.pos+2] == RedirectDefault {
-
-			t.flushWord()
-			t.args = append(t.args, Token{Value: RedirectAppendStdErr, Kind: Operator})
-			t.advance()
-			t.advance()
-			t.advance()
-			return true
-		}
-		// Redirect overwrite to stderr `2>`
-		if char == FDStdErr && t.pos+1 < len(t.input) && t.input[t.pos+1] == '>' {
-			t.flushWord()
-			t.args = append(t.args, Token{Value: RedirectStdErr, Kind: Operator})
-			t.advance()
-			t.advance()
-			return true
-		}
-	}
-
-	// There is an ordering to this:
-	// - Check Append `>>` operators first because they look ahead the furthest
-	// - Check Overwrites `>` operators next
-
-	// Default `>>`:  Redirect append to stdout `1>>`
-	if char == RedirectDefault && t.pos+1 < len(t.input) && t.input[t.pos+1] == RedirectDefault {
 		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectAppendStdOut, Kind: Operator})
-		t.advance()
-		t.advance()
-		return true
-	}
-	// Default `>`: Redirect to stdout `1>`
-	if char == RedirectDefault {
-		t.flushWord()
-		t.args = append(t.args, Token{Value: RedirectStdOut, Kind: Operator})
-		t.advance()
+		t.args = append(t.args, Token{Value: op, Kind: Operator})
+		t.pos += len(op)
 		return true
 	}
 	return false
@@ -253,7 +190,7 @@ func (t *tokenizer) tokenize() ([]Token, error) {
 			t.flushWord()
 			t.skipSpaces()
 		default:
-			if found := t.readRedirects(char); found {
+			if t.readOperator() {
 				continue
 			}
 			t.word.WriteByte(char)
@@ -271,6 +208,11 @@ func (t *tokenizer) tokenize() ([]Token, error) {
 	}
 
 	return t.args, nil
+}
+
+// hasFDPrefix reports whether the leading character is a file descriptor integer
+func hasFDPrefix(s string) bool {
+	return len(s) > 0 && s[0] >= '1' && s[0] <= '2'
 }
 
 func NewTokenizer(args string) *tokenizer {
