@@ -23,6 +23,12 @@ func init() {
 	}
 }
 
+// isRecoverable signals whether an error value is recoverable
+// in the REPL
+func isRecoverable(err error) bool {
+	return errors.Is(err, ErrSyntax) || errors.Is(err, ErrRedirect) || errors.Is(err, ErrExternalCommand)
+}
+
 // openRedirect handles creating/opening files with the correct perms as
 // well as forwarding the Append restriction from Redirect to the returned file
 func openRedirect(r Redirect) (*os.File, error) {
@@ -120,8 +126,8 @@ func run(in io.Reader, stdout, stderr io.Writer) error {
 		}
 
 		// Recoverable errors
-		if errors.Is(execErr, ErrSyntax) || errors.Is(execErr, ErrRedirect) || errors.Is(execErr, ErrExternalCommand) {
-			if _, writeErr := fmt.Fprintf(stdout, "error: %v\n", execErr); writeErr != nil {
+		if isRecoverable(execErr) {
+			if _, writeErr := fmt.Fprintf(stderr, "error: %v\n", execErr); writeErr != nil {
 				return writeErr
 			}
 			continue

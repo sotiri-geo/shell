@@ -446,21 +446,6 @@ func TestRunPassesParsedArgumentsToEcho(t *testing.T) {
 	})
 }
 
-func TestRunPreservesExternalArgumentBoundaries(t *testing.T) {
-	// GIVEN an external executable on PATH that prints each argument in angle brackets
-	dir := t.TempDir()
-	writeFixture(t, dir, "print_args", "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n", PermExecutable)
-	t.Setenv("PATH", dir)
-
-	// WHEN running it with a quoted argument containing a space and a plain argument
-	stdout, _ := mustRunShell(t, "print_args 'x y' z\n")
-
-	// THEN the quoted argument is passed as one argument and the plain one as another
-	if want := "$ <x y>\n<z>\n$ "; stdout != want {
-		t.Errorf("stdout = %q, want %q", stdout, want)
-	}
-}
-
 func TestExecuteErrors(t *testing.T) {
 	t.Run("RedirectToUnwritablePathReturnsErrRedirect", func(t *testing.T) {
 		// GIVEN a redirect to a file in a directory that does not exist
@@ -653,7 +638,7 @@ func TestRunDispatchesCommands(t *testing.T) {
 			t.Errorf("stdout = %q, want %q", stdout, wantOut)
 		}
 
-		if wantErr := "ls: cannot access '/nonexistant': No such file or directory\n"; stderr != wantErr {
+		if wantErr := "ls: /nonexistant: No such file or directory\n"; stderr != wantErr {
 			t.Errorf("stderr = %q, want %q", stderr, wantErr)
 		}
 	})
@@ -661,61 +646,72 @@ func TestRunDispatchesCommands(t *testing.T) {
 
 func TestRun(t *testing.T) {
 	testCases := []struct {
-		name  string
-		input string
-		want  string
+		name       string
+		input      string
+		wantStdout string
+		wantStderr string
 	}{
 		{
-			name:  "StopsAfterExit",
-			input: "exit\n",
-			want:  "$ ",
+			name:       "StopsAfterExit",
+			input:      "exit\n",
+			wantStdout: "$ ",
+			wantStderr: "",
 		},
 		{
-			name:  "PrintsPromptBeforeEOF",
-			input: "",
-			want:  "$ ",
+			name:       "PrintsPromptBeforeEOF",
+			input:      "",
+			wantStdout: "$ ",
+			wantStderr: "",
 		},
 		{
-			name:  "PromptsAgainAfterBlankLine",
-			input: "\n",
-			want:  "$ $ ",
+			name:       "PromptsAgainAfterBlankLine",
+			input:      "\n",
+			wantStdout: "$ $ ",
+			wantStderr: "",
 		},
 		{
-			name:  "ExecutesFinalLineWithoutNewline",
-			input: "echo Hello World",
-			want:  "$ Hello World\n",
+			name:       "ExecutesFinalLineWithoutNewline",
+			input:      "echo Hello World",
+			wantStdout: "$ Hello World\n",
+			wantStderr: "",
 		},
 		{
-			name:  "ExecutesMultipleCommandsInOrder",
-			input: "echo Hello World\n type echo\n",
-			want:  "$ Hello World\n$ echo is a shell builtin\n$ ",
+			name:       "ExecutesMultipleCommandsInOrder",
+			input:      "echo Hello World\n type echo\n",
+			wantStdout: "$ Hello World\n$ echo is a shell builtin\n$ ",
+			wantStderr: "",
 		},
 		{
 			// Tests graceful handling of unclosed single quote
-			name:  "ContinuesAfterUnclosedSingleQuote",
-			input: "echo 'unclosed\necho still running\n",
-			want:  "$ error: illegal syntax provided: closing single quote not found\n$ still running\n$ ",
+			name:       "ContinuesAfterUnclosedSingleQuote",
+			input:      "echo 'unclosed\necho still running\n",
+			wantStdout: "$ $ still running\n$ ",
+			wantStderr: "error: illegal syntax provided: closing single quote not found\n",
 		},
 		{
 			// Tests graceful handling of unclosed double quote
-			name:  "ContinuesAfterUnclosedDoubleQuote",
-			input: "echo \"hello\necho still running\n",
-			want:  "$ error: illegal syntax provided: closing double quote not found\n$ still running\n$ ",
+			name:       "ContinuesAfterUnclosedDoubleQuote",
+			input:      "echo \"hello\necho still running\n",
+			wantStdout: "$ $ still running\n$ ",
+			wantStderr: "error: illegal syntax provided: closing double quote not found\n",
 		},
 		{
-			name:  "ContinuesAfterBackslashEnding",
-			input: "echo hi\\\necho again\n",
-			want:  "$ error: illegal syntax provided: last character cannot end in backslash\n$ again\n$ ",
+			name:       "ContinuesAfterBackslashEnding",
+			input:      "echo hi\\\necho again\n",
+			wantStdout: "$ $ again\n$ ",
+			wantStderr: "error: illegal syntax provided: last character cannot end in backslash\n",
 		},
 		{
-			name:  "ContinuesAfterEmptyQuotedInput",
-			input: "''\necho again\n",
-			want:  "$ error: illegal syntax provided: empty input provided\n$ again\n$ ",
+			name:       "ContinuesAfterEmptyQuotedInput",
+			input:      "''\necho again\n",
+			wantStdout: "$ $ again\n$ ",
+			wantStderr: "error: illegal syntax provided: empty input provided\n",
 		},
 		{
-			name:  "ContinuesAfterFailedRedirect",
-			input: "echo hi > /no/such/dir/f\n echo again\n",
-			want:  "$ error: cannot redirect: open /no/such/dir/f: no such file or directory\n$ again\n$ ",
+			name:       "ContinuesAfterFailedRedirect",
+			input:      "echo hi > /no/such/dir/f\n echo again\n",
+			wantStdout: "$ $ again\n$ ",
+			wantStderr: "error: cannot redirect: open /no/such/dir/f: no such file or directory\n",
 		},
 	}
 
@@ -724,18 +720,22 @@ func TestRun(t *testing.T) {
 			// GIVEN the case's input lines
 
 			// WHEN running the shell over them
-			stdout, _ := mustRunShell(t, tc.input)
+			stdout, stderr := mustRunShell(t, tc.input)
 
-			// THEN stdout is the expected prompts and output
-			if stdout != tc.want {
-				t.Errorf("run(%q) stdout = %q, want %q", tc.input, stdout, tc.want)
+			// THEN stdout & stderr is the expected prompts and output
+			if stdout != tc.wantStdout {
+				t.Errorf("run(%q) stdout = %q, want %q", tc.input, stdout, tc.wantStdout)
+			}
+
+			if stderr != tc.wantStderr {
+				t.Errorf("run(%q) stderr = %q, want %q", tc.input, stderr, tc.wantStderr)
 			}
 		})
 	}
 
 	t.Run("ContinuesAfterCdWithNoArg", func(t *testing.T) {
 		// GIVEN an input cmd cd with empty args, directly followed by pwd
-		dir := t.TempDir()
+		dir := resolvedTempDir(t)
 		t.Setenv("HOME", dir)
 		input := "cd\npwd\n"
 		// WHEN running shell
@@ -766,6 +766,20 @@ func TestRun(t *testing.T) {
 
 		if want := "$ $ again\n$ "; stdout != want {
 			t.Errorf("stdout: got %q, want %q", stdout, want)
+		}
+	})
+	t.Run("PreservesExternalArgBoundaries", func(t *testing.T) {
+		// GIVEN an external executable on PATH that prints each argument in angle brackets
+		dir := t.TempDir()
+		writeFixture(t, dir, "print_args", "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n", PermExecutable)
+		t.Setenv("PATH", dir)
+
+		// WHEN running it with a quoted argument containing a space and a plain argument
+		stdout, _ := mustRunShell(t, "print_args 'x y' z\n")
+
+		// THEN the quoted argument is passed as one argument and the plain one as another
+		if want := "$ <x y>\n<z>\n$ "; stdout != want {
+			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 	})
 }

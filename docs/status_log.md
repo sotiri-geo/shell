@@ -899,7 +899,7 @@ Why first: refactoring means changing structure while keeping behaviour. You can
 * Context: `run()` lists `ErrSyntax`, `ErrRedirect` and `ErrExternalCommand` inline. That is the third one, which is the point you said you would abstract at.
 * Red: none (pure refactor). The `Continues...` rows in `TestRun` cover it.
 * Green: `func isRecoverable(err error) bool` using `errors.Is`. Consider moving the `error: ...` print to stderr in the same change (then give the `TestRun` table a `wantStderr` field).
-* [ ] Done
+* [x] Done
 
 ### Step 11: extract `applyRedirects` from `execute`
 
