@@ -55,7 +55,7 @@ func applyRedirects(rs []Redirect, stdout, stderr io.Writer) (outW, errW io.Writ
 	for _, redirect := range rs {
 		f, err := openRedirect(redirect)
 		if err != nil {
-			return outW, errW, cleanup, fmt.Errorf("%w: %w", ErrRedirect, err)
+			return stdout, stderr, cleanup, fmt.Errorf("%w: %w", ErrRedirect, err)
 		}
 		files = append(files, f)
 		switch redirect.FD {

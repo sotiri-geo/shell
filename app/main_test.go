@@ -922,6 +922,27 @@ func TestApplyRedirects(t *testing.T) {
 			t.Error("expected original stdout")
 		}
 	})
+	t.Run("FailedRedirect", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		// GIVEN an input cmd that redirects stdout to filepath that is non-existant
+		var stdout, stderr bytes.Buffer
+		redirects := []Redirect{{FD: 1, Path: "/unknown/output.txt"}}
+		// WHEN applying redirects
+		outW, errW, cleanup, err := applyRedirects(redirects, &stdout, &stderr)
+		// THEN error value returned matched ErrRedirect
+		if !errors.Is(err, ErrRedirect) {
+			t.Errorf("error value not ErrRedirect: got %v", err)
+		}
+		defer cleanup()
+		if outW != &stdout {
+			t.Error("expected original stdout")
+		}
+
+		if errW != &stderr {
+			t.Error("expected original stderr")
+		}
+	})
 }
 
 func mustRunShell(t *testing.T, input string) (stdout, stderr string) {
