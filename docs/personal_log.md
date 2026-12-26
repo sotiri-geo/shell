@@ -379,3 +379,12 @@ func NewCommand(tokens []Token) (Command, error) {
 }
 
 ```
+
+## Resource ownership 
+
+This was discussed when refactoring the redirect operations within the executor. We extracted this responsibility into a helper `applyRedirects` and there was a question around ownership of resources. Specifically, when a helper acquires resources that partially fails, who's responsible for cleaning up those resources? Do you forward that back to the caller or handle it internally in the handler?
+
+Whenever you're designing a function that can partially fail, ask yourself two questions:
+
+1. Who owns the resources acquired before the failure?
+2. What observable side effects remain after the failure?

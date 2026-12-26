@@ -927,7 +927,7 @@ func TestApplyRedirects(t *testing.T) {
 		t.Chdir(dir)
 		// GIVEN an input cmd that redirects stdout to filepath that is non-existant
 		var stdout, stderr bytes.Buffer
-		redirects := []Redirect{{FD: 1, Path: "/unknown/output.txt"}}
+		redirects := []Redirect{{FD: 1, Path: "unknown/output.txt"}}
 		// WHEN applying redirects
 		outW, errW, cleanup, err := applyRedirects(redirects, &stdout, &stderr)
 		// THEN error value returned matched ErrRedirect
@@ -941,6 +941,33 @@ func TestApplyRedirects(t *testing.T) {
 
 		if errW != &stderr {
 			t.Error("expected original stderr")
+		}
+	})
+	t.Run("ClosesFilesOnFailure", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		// GIVEN an input cmd that redirects stdout and stderr to file f1
+		// under a path that exists and f2 under a path that is non-existant
+		var stdout, stderr bytes.Buffer
+		redirects := []Redirect{{FD: 1, Path: "output.txt"}, {FD: 2, Path: "unknown/err.txt"}}
+		// WHEN applying redirects
+		outW, errW, cleanup, err := applyRedirects(redirects, &stdout, &stderr)
+
+		// THEN all open files are immediately closed with early return
+		if !errors.Is(err, ErrRedirect) {
+			t.Errorf("error value not ErrRedirect: got %v", err)
+		}
+		defer cleanup()
+		// Test that outW is closed and can't be written to
+		if _, err := io.WriteString(outW, "hello"); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("file not closed during cleanup: got %v", err)
+		}
+		// Test that f2 is never created
+		if _, err := os.Stat(redirects[1].Path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("expected file not to exist, got %v", err)
+		}
+		if errW != &stderr {
+			t.Error("expect original stderr")
 		}
 	})
 }

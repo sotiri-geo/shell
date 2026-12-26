@@ -54,8 +54,11 @@ func applyRedirects(rs []Redirect, stdout, stderr io.Writer) (outW, errW io.Writ
 	}
 	for _, redirect := range rs {
 		f, err := openRedirect(redirect)
+		// Ownership of cleanup when error is returned should not be
+		// fowarded to the caller - handled within this helper prior to returning
 		if err != nil {
-			return stdout, stderr, cleanup, fmt.Errorf("%w: %w", ErrRedirect, err)
+			cleanup()
+			return stdout, stderr, func() {}, fmt.Errorf("%w: %w", ErrRedirect, err)
 		}
 		files = append(files, f)
 		switch redirect.FD {
