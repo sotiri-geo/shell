@@ -80,19 +80,12 @@ func execute(line string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	for _, redirect := range cmd.Redirects {
-		f, err := openRedirect(redirect)
-		if err != nil {
-			return fmt.Errorf("%w: %w", ErrRedirect, err)
-		}
-		defer f.Close()
-		switch redirect.FD {
-		case 1:
-			stdout = f
-		case 2:
-			stderr = f
-		}
+
+	stdout, stderr, cleanup, err := applyRedirects(cmd.Redirects, stdout, stderr)
+	if err != nil {
+		return err
 	}
+	defer cleanup()
 
 	if builtinCmd, found := builtinByID[cmd.Name]; found {
 		if err := builtinCmd(cmd.Args, stdout); err != nil {

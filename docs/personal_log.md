@@ -388,3 +388,12 @@ Whenever you're designing a function that can partially fail, ask yourself two q
 
 1. Who owns the resources acquired before the failure?
 2. What observable side effects remain after the failure?
+
+
+## Wrapping errors 
+
+Only add when you have meaningful information to add at the current layer that the layer below doesnt have. The rule of thumb is:
+
+> What information do I have at this layer that the layer below doesn't have?
+
+If there is no new information to add, just returning the error is perfectly acceptable.
