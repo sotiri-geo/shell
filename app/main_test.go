@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -780,6 +781,57 @@ func TestRun(t *testing.T) {
 		// THEN the quoted argument is passed as one argument and the plain one as another
 		if want := "$ <x y>\n<z>\n$ "; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
+	})
+}
+
+func TestApplyRedirects(t *testing.T) {
+	t.Run("WithoutRedirects", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+
+		outW, errW, cleanup, err := applyRedirects(nil, &stdout, &stderr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cleanup()
+
+		if outW != &stdout {
+			t.Error("expected original stdout")
+		}
+
+		if errW != &stderr {
+			t.Error("expected original stderr")
+		}
+	})
+
+	t.Run("CreatesFile", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		// GIVEN an input cmd that redirects stdout to created file f1
+		var stdout, stderr bytes.Buffer
+		redirects := []Redirect{{FD: 1, Path: "output.txt"}}
+
+		// WHEN applying redirects
+		outW, errW, cleanup, err := applyRedirects(redirects, &stdout, &stderr)
+		if err != nil {
+			t.Fatalf("should not fail: %v", err)
+		}
+		defer cleanup()
+
+		// THEN writes to stdout are redirected to f1
+		if _, err := io.WriteString(outW, "hello"); err != nil {
+			t.Fatalf("writing to file: %v", err)
+		}
+		// Confirm the write persisted to file
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("opening file: %v", err)
+		}
+		if want := "hello"; string(got) != want {
+			t.Errorf("content not written to file: got %q, want %q", string(got), want)
+		}
+		if errW != &stderr {
+			t.Error("expected original stderr")
 		}
 	})
 }

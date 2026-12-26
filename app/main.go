@@ -42,6 +42,33 @@ func openRedirect(r Redirect) (*os.File, error) {
 	return os.OpenFile(r.Path, flags, PermReadWrite)
 }
 
+func applyRedirects(rs []Redirect, stdout, stderr io.Writer) (outW, errW io.Writer, cleanup func(), err error) {
+	if len(rs) == 0 {
+		return stdout, stderr, func() {}, nil
+	}
+	files := make([]*os.File, 0, len(rs))
+	cleanup = func() {
+		for _, f := range files {
+			f.Close()
+		}
+	}
+	for _, redirect := range rs {
+		f, err := openRedirect(redirect)
+		if err != nil {
+			return outW, errW, cleanup, fmt.Errorf("%w: %w", ErrRedirect, err)
+		}
+		files = append(files, f)
+		switch redirect.FD {
+		case 1:
+			stdout = f
+		case 2:
+			stderr = f
+		}
+	}
+
+	return stdout, stderr, cleanup, nil
+}
+
 // execute parses a line and dispatches the requested command.
 // It accepts both a writer to stdout and stderr. It returns errExit
 // to signal a normal shell exit.
