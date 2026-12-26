@@ -866,6 +866,33 @@ func TestApplyRedirects(t *testing.T) {
 	})
 
 	t.Run("AppendsToFile", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		writeFixture(t, dir, "output.txt", "hello", PermReadWrite)
+		// GIVEN an input cmd that redirects stdout to existing file f1 with append mode
+		var stdout, stderr bytes.Buffer
+		redirects := []Redirect{{FD: 1, Path: "output.txt", Append: true}}
+		// WHEN applying redirects
+		outW, errW, cleanup, err := applyRedirects(redirects, &stdout, &stderr)
+		if err != nil {
+			t.Fatalf("should not fail: %v", err)
+		}
+		defer cleanup()
+
+		// THEN existing file f1 has content appended to EOF
+		if _, err := io.WriteString(outW, " world"); err != nil {
+			t.Fatalf("writing to file: %v", err)
+		}
+		got, err := os.ReadFile("output.txt")
+		if err != nil {
+			t.Fatalf("opening file: %v", err)
+		}
+		if want := "hello world"; string(got) != want {
+			t.Errorf("file not truncated before written to file: got %q, want %q", string(got), want)
+		}
+		if errW != &stderr {
+			t.Error("expected original stderr")
+		}
 	})
 }
 
